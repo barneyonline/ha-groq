@@ -7,19 +7,28 @@ from copy import deepcopy
 from dataclasses import replace
 import json
 from pathlib import Path
+from threading import get_ident
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import aiohttp
 import pytest
-from homeassistant.components.conversation import ChatLog, SystemContent
+from homeassistant.components.conversation import (
+    AssistantContent,
+    ChatLog,
+    SystemContent,
+    ToolResultContent,
+    UserContent,
+)
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import llm
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.groq import api, audio_files, chat, runtime, tts
+from custom_components.groq import api, audio_files, chat, runtime, text_generation, tts
 from custom_components.groq.api import (
     GroqApiClient,
     SpeechRequest,
+    StructuredGenerationRequest,
     TextGenerationRequest,
 )
 from custom_components.groq.chat import (
@@ -30,11 +39,652 @@ from custom_components.groq.chat import (
 )
 from custom_components.groq.conversation import GroqConversationEntity
 from custom_components.groq.errors import GroqApiError, GroqRateLimitExceeded
-from custom_components.groq.model_registry import GroqModelRegistry
+from custom_components.groq.json_utils import copy_json_object
+from custom_components.groq.model_registry import GroqModel, GroqModelRegistry
+from custom_components.groq.prompt_cache import GroqPromptCache
+from custom_components.groq.services import _async_cache_key
 from custom_components.groq.streaming import ChatStream
-from custom_components.groq.text_generation import request_context_window_error
+from custom_components.groq.text_generation import (
+    async_request_context_window_error,
+    request_context_window_error,
+)
 
 from .test_transport_architecture import Hass, Response, Session
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("text_size", "depth"), [(1, 0), (70_000, 0), (1, 600)])
+async def test_shared_prompt_result_survives_one_waiter_cancelling(
+    hass, text_size, depth
+):
+    cache = GroqPromptCache()
+    started, release = asyncio.Event(), asyncio.Event()
+    data = {"data": {"value": 1, "text": "x" * text_size}}
+    if depth:
+        data["data"]["nested"] = json.loads("[" * depth + "0" + "]" * depth)
+
+    async def generate():
+        started.set()
+        await release.wait()
+        return data
+
+    response = AsyncMock(side_effect=generate)
+    first = asyncio.create_task(cache.async_get_or_create(hass, "key", response))
+    async with asyncio.timeout(3):
+        await started.wait()
+        followers = [
+            asyncio.create_task(cache.async_get_or_create(hass, "key", response))
+            for _ in range(2)
+        ]
+        await asyncio.sleep(0)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        assert all(not follower.done() for follower in followers)
+        release.set()
+        (left, left_cached), (right, right_cached) = await asyncio.gather(*followers)
+    response.assert_awaited_once()
+    assert not left_cached and not right_cached
+    left["data"]["value"] = 2
+    assert json.dumps(right) == json.dumps(data)
+    warm, hit = await cache.async_get_or_create(hass, "key", response)
+    assert hit and json.dumps(warm) == json.dumps(right)
+
+
+@pytest.mark.asyncio
+async def test_shared_prompt_response_copies_obey_cache_executor_limit(
+    hass, monkeypatch
+):
+    cache = GroqPromptCache()
+    generating, release_generation = asyncio.Event(), asyncio.Event()
+    copying, release_copies = asyncio.Event(), asyncio.Event()
+    copied = 0
+
+    async def generate():
+        generating.set()
+        await release_generation.wait()
+        return {"data": [0] * 50_000}
+
+    async def executor(job, value):
+        nonlocal copied
+        if job is copy_json_object:
+            copied += 1
+            if copied == 8:
+                copying.set()
+            await release_copies.wait()
+        return job(value)
+
+    monkeypatch.setattr(hass, "async_add_executor_job", executor)
+    response = AsyncMock(side_effect=generate)
+    callers = [
+        asyncio.create_task(cache.async_get_or_create(hass, "key", response))
+        for _ in range(16)
+    ]
+    try:
+        async with asyncio.timeout(3):
+            await generating.wait()
+            release_generation.set()
+            await copying.wait()
+            await asyncio.sleep(0)
+            assert copied == 8
+            response.assert_awaited_once()
+            release_copies.set()
+            values = await asyncio.gather(*callers)
+        assert copied == len(callers)
+        assert len({id(value["data"]) for value, _ in values}) == len(callers)
+    finally:
+        release_generation.set()
+        release_copies.set()
+        for caller in callers:
+            if not caller.done() and not caller.cancelling():
+                caller.cancel()
+        await asyncio.gather(*callers, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_cold_flight_waits_to_cache_while_other_calls_hash(hass, monkeypatch):
+    cache = GroqPromptCache()
+    request_fields = {"prompt": "x" * 70_000}
+    response = {"text": "y" * 70_000}
+    hashes_full, final_hash = asyncio.Event(), asyncio.Event()
+    first_hash, remaining_hashes = asyncio.Event(), asyncio.Event()
+    generating, release_generation = asyncio.Event(), asyncio.Event()
+    hash_count = 0
+
+    async def executor(job, value):
+        nonlocal hash_count
+        if value is request_fields:
+            hash_count += 1
+            if hash_count == 8:
+                hashes_full.set()
+            elif hash_count == 9:
+                final_hash.set()
+            await (first_hash if hash_count == 1 else remaining_hashes).wait()
+        return job(value)
+
+    async def generate():
+        generating.set()
+        await release_generation.wait()
+        return response
+
+    provider = AsyncMock(side_effect=generate)
+
+    async def call():
+        key = await _async_cache_key(hass, cache, "text", request_fields)
+        return await cache.async_get_or_create(hass, key, provider)
+
+    monkeypatch.setattr(hass, "async_add_executor_job", executor)
+    callers = [asyncio.create_task(call()) for _ in range(9)]
+    try:
+        async with asyncio.timeout(3):
+            await hashes_full.wait()
+            first_hash.set()
+            await final_hash.wait()
+            await generating.wait()
+            release_generation.set()
+            while not cache._pending_writes and not callers[0].done():
+                await asyncio.sleep(0)
+            assert not callers[0].done()
+            remaining_hashes.set()
+            results = await asyncio.gather(*callers)
+            provider.assert_awaited_once()
+            assert cache.size == 1
+            assert await call() == (response, True)
+        assert all(result == response for result, _ in results)
+        provider.assert_awaited_once()
+    finally:
+        first_hash.set()
+        remaining_hashes.set()
+        release_generation.set()
+        for caller in callers:
+            if not caller.done() and not caller.cancelling():
+                caller.cancel()
+        await asyncio.gather(*callers, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["clear", "close", "replace", "expire", "evict"])
+async def test_queued_cache_read_revalidates_entry_at_executor_admission(
+    hass, monkeypatch, change
+):
+    clock = 10.0
+    monkeypatch.setattr("custom_components.groq.prompt_cache.monotonic", lambda: clock)
+    cache = GroqPromptCache(max_size=1, default_ttl=1)
+    old_value, new_value = {"text": "x" * 70_000}, {"text": "y" * 70_000}
+    cache.set("key", old_value)
+    filled, release = asyncio.Event(), asyncio.Event()
+    blockers_running = 0
+    decoded = []
+    blocker_value = object()
+
+    async def executor(job, value):
+        nonlocal blockers_running
+        if value is blocker_value:
+            blockers_running += 1
+            if blockers_running == 8:
+                filled.set()
+            await release.wait()
+            return None
+        result = job(value)
+        if job is json.loads:
+            decoded.append(result)
+        return result
+
+    monkeypatch.setattr(hass, "async_add_executor_job", executor)
+    blockers = [
+        asyncio.create_task(cache.async_run_job(hass, id, blocker_value))
+        for _ in range(8)
+    ]
+    callers = []
+    provider = AsyncMock(return_value={"text": "from provider"})
+    try:
+        async with asyncio.timeout(3):
+            await filled.wait()
+            reader = asyncio.create_task(
+                cache.async_get_or_create(hass, "key", provider)
+            )
+            callers.append(reader)
+            if change in ("clear", "close"):
+                callers.append(
+                    asyncio.create_task(
+                        cache.async_set(hass, "retired", old_value, wait_for_slot=True)
+                    )
+                )
+            await asyncio.sleep(0)
+            assert not reader.done()
+            if change == "clear":
+                cache.clear()
+            elif change == "close":
+                cache.close()
+            elif change == "replace":
+                cache.set("key", new_value)
+            elif change == "expire":
+                clock = 12.0
+            else:
+                cache.set("different", {"text": "evicts old value"})
+            release.set()
+            if change == "replace":
+                assert await reader == (new_value, True)
+                assert decoded == [new_value]
+                provider.assert_not_awaited()
+            else:
+                assert await reader == ({"text": "from provider"}, False)
+                assert decoded == []
+                provider.assert_awaited_once()
+            if change == "close":
+                assert cache.size == 0
+    finally:
+        release.set()
+        for task in (*blockers, *callers):
+            if not task.done() and not task.cancelling():
+                task.cancel()
+        await asyncio.gather(*blockers, *callers, return_exceptions=True)
+    assert cache.get("retired") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("release_before_lookup", [False, True])
+@pytest.mark.parametrize("waiter_count", [1, 2])
+async def test_cancelled_prompt_generation_drains_and_releases_same_key(
+    hass, release_before_lookup, waiter_count
+):
+    cache = GroqPromptCache()
+    started, cleaning, cleaned = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def generate():
+        started.set()
+        try:
+            await asyncio.Future()
+        finally:
+            cleaning.set()
+            await cleaned.wait()
+
+    first = asyncio.create_task(cache.async_get_or_create(hass, "key", generate))
+    next_response = AsyncMock(return_value={"text": "next"})
+    original_callers = [first]
+    callers = [first]
+    try:
+        async with asyncio.timeout(3):
+            await started.wait()
+            if waiter_count > 1:
+                follower = asyncio.create_task(
+                    cache.async_get_or_create(hass, "key", generate)
+                )
+                original_callers.append(follower)
+                callers.append(follower)
+                await asyncio.sleep(0)
+            for caller in original_callers:
+                caller.cancel()
+            await cleaning.wait()
+            if release_before_lookup:
+                # The replacement runs after completion but before eviction.
+                cleaned.set()
+            second = asyncio.create_task(
+                cache.async_get_or_create(hass, "key", next_response)
+            )
+            callers.append(second)
+            if not release_before_lookup:
+                await asyncio.sleep(0)
+                next_response.assert_not_called()
+                cleaned.set()
+            for caller in original_callers:
+                with pytest.raises(asyncio.CancelledError):
+                    await caller
+            assert await second == ({"text": "next"}, False)
+    finally:
+        cleaned.set()
+        for caller in callers:
+            if not caller.done() and not caller.cancelling():
+                caller.cancel()
+        await asyncio.gather(*callers, return_exceptions=True)
+    next_response.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("close", [False, True])
+async def test_prompt_clear_retires_inflight_write(hass, close):
+    cache = GroqPromptCache()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def generate():
+        started.set()
+        await release.wait()
+        return {"text": "stale"}
+
+    first = asyncio.create_task(cache.async_get_or_create(hass, "key", generate))
+    new_response = AsyncMock(return_value={"text": "new"})
+    try:
+        async with asyncio.timeout(3):
+            await started.wait()
+            if close:
+                cache.close()
+                await cache.async_set(hass, "key", {"text": "ignored after close"})
+            else:
+                assert cache.clear() == 0
+            assert await cache.async_get_or_create(hass, "key", new_response) == (
+                {"text": "new"},
+                False,
+            )
+            release.set()
+            assert await first == ({"text": "stale"}, False)
+    finally:
+        release.set()
+        await asyncio.gather(first, return_exceptions=True)
+    assert cache.get("key") == (None if close else {"text": "new"})
+
+
+@pytest.mark.asyncio
+async def test_failed_prompt_flight_allows_retry_and_other_keys(hass):
+    cache = GroqPromptCache()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def failed():
+        started.set()
+        await release.wait()
+        raise GroqApiError("fixture failure")
+
+    first = asyncio.create_task(cache.async_get_or_create(hass, "key", failed))
+    successful = AsyncMock(return_value={"text": "ok"})
+    callers = [first]
+    try:
+        async with asyncio.timeout(3):
+            await started.wait()
+            callers.append(
+                asyncio.create_task(cache.async_get_or_create(hass, "key", successful))
+            )
+            await asyncio.sleep(0)
+            assert await cache.async_get_or_create(hass, "other", successful) == (
+                {"text": "ok"},
+                False,
+            )
+            release.set()
+            for caller in callers:
+                with pytest.raises(GroqApiError, match="fixture failure"):
+                    await caller
+            assert await cache.async_get_or_create(hass, "key", successful) == (
+                {"text": "ok"},
+                False,
+            )
+    finally:
+        release.set()
+        await asyncio.gather(*callers, return_exceptions=True)
+    assert successful.await_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change_at", ["generation", "encode"])
+async def test_prompt_generation_rechecks_cache_eligibility_before_storing(
+    hass, monkeypatch, change_at
+):
+    cache = GroqPromptCache()
+    eligible = True
+    result = {"text": "x" * 70_000}
+
+    async def generate():
+        nonlocal eligible
+        if change_at == "generation":
+            eligible = False
+        return result
+
+    async def executor(job, value):
+        nonlocal eligible
+        eligible = False
+        return job(value)
+
+    monkeypatch.setattr(hass, "async_add_executor_job", executor)
+    assert await cache.async_get_or_create(
+        hass, "key", generate, can_store=lambda: eligible
+    ) == (result, False)
+    assert cache.get("key") is None
+
+
+@pytest.mark.asyncio
+async def test_native_history_indexes_across_turns_and_keeps_system_order(hass):
+    class CountedHistory(list):
+        reads = 0
+
+        def __getitem__(self, index):
+            self.reads += 1
+            return super().__getitem__(index)
+
+    history = CountedHistory(
+        [
+            SystemContent(content="initial"),
+            UserContent(content="prior"),
+            SystemContent(content="interleaved"),
+        ]
+        + [UserContent(content="history")] * 10_000
+    )
+    log = ChatLog(hass, "long-history", content=history)
+
+    def prepare():
+        system, turns = chat._chat_log_history(log, ChatHistoryCache())
+        assert len(turns) <= chat.MAX_HISTORY_MESSAGES
+        return [item["content"] for item in system]
+
+    assert prepare() == ["initial", "interleaved"]
+    history[0] = SystemContent(content="refreshed")
+    history.append(SystemContent(content="appended"))
+    history.append(UserContent(content="current"))
+    tool_ids = ["first", "second"]
+    history.append(
+        AssistantContent(
+            agent_id="groq",
+            tool_calls=[
+                llm.ToolInput(tool_name="fixture", tool_args={}, id=tool_id)
+                for tool_id in tool_ids
+            ],
+        )
+    )
+    history.extend(
+        ToolResultContent(
+            agent_id="groq",
+            tool_name="fixture",
+            tool_call_id=tool_id,
+            result=llm.ToolResult(data={"id": tool_id}),
+        )
+        for tool_id in tool_ids
+    )
+    history.reads = 0
+    assert prepare() == ["refreshed", "interleaved", "appended"]
+    assert history.reads < 20
+    _, turns = chat._chat_log_history(log, ChatHistoryCache())
+    assert [call["id"] for call in turns[-3]["tool_calls"]] == tool_ids
+    assert [turn["tool_call_id"] for turn in turns[-2:]] == tool_ids
+    history[:] = [SystemContent(content="shorter"), UserContent(content="current")]
+    assert prepare() == ["shorter"]
+    log.content = [SystemContent(content="replacement"), SystemContent(content="extra")]
+    assert prepare() == ["replacement", "extra"]
+
+
+def test_context_budget_skips_oversized_prompt_before_encoding(monkeypatch):
+    dumps = json.dumps
+
+    def record(value, *args, **kwargs):
+        if isinstance(value, str):
+            assert len(value) < 1024
+        return dumps(value, *args, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", record)
+    request = TextGenerationRequest(
+        model="openai/gpt-oss-20b", prompt="é" * (4 * 1024**2)
+    )
+    error = request_context_window_error(GroqModelRegistry(), request)
+    assert "context window" in error
+    assert "exceed that window" in error
+
+
+@pytest.mark.parametrize("value", ["é" * (4 * 1024**2), "\x01" * 500_000])
+def test_context_budget_skips_full_encoding_of_oversized_tuple_schema(
+    monkeypatch, value
+):
+    dumps = json.dumps
+
+    def record(value, *args, **kwargs):
+        assert not isinstance(value, tuple)
+        if isinstance(value, str):
+            assert len(value) <= 16 * 1024
+        return dumps(value, *args, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", record)
+    request = StructuredGenerationRequest(
+        model="openai/gpt-oss-20b",
+        prompt="Return data",
+        schema={"type": "object", "default": (value,)},
+    )
+    assert "context window" in request_context_window_error(
+        GroqModelRegistry(), request
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sequence_type", [list, tuple])
+async def test_dense_schema_context_check_runs_in_executor(
+    hass, monkeypatch, sequence_type
+):
+    loop_thread = get_ident()
+    executor = hass.async_add_executor_job
+    threads = []
+
+    async def record(job, *args):
+        def run():
+            threads.append(get_ident())
+            return job(*args)
+
+        return await executor(run)
+
+    monkeypatch.setattr(hass, "async_add_executor_job", record)
+    request = StructuredGenerationRequest(
+        model="openai/gpt-oss-20b",
+        prompt="x" * 2048,
+        schema={
+            "type": "object",
+            "default": sequence_type([None] * 150_000),
+            "description": "é" * (4 * 1024**2),
+        },
+    )
+    estimates = {}
+    error = await async_request_context_window_error(
+        hass, GroqModelRegistry(), request, string_estimates=estimates
+    )
+    assert "context window" in error
+    assert len(threads) == 1 and threads[0] != loop_thread
+    assert estimates[id(request.prompt)][0] is request.prompt
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "no-context-window"])
+async def test_oversized_plain_prompt_context_check_remains_inline(
+    hass, monkeypatch, model
+):
+    executor = AsyncMock()
+    monkeypatch.setattr(hass, "async_add_executor_job", executor)
+    request = TextGenerationRequest(model=model, prompt="é" * (4 * 1024**2))
+    error = await async_request_context_window_error(hass, GroqModelRegistry(), request)
+    if model == "no-context-window":
+        assert error is None
+    else:
+        assert "context window" in error
+    executor.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_dense_context_boundary_includes_schema_and_completion_allowance(
+    hass, monkeypatch
+):
+    model, completion_tokens = "fixture-model", 19
+    request = StructuredGenerationRequest(
+        model=model,
+        prompt='Summarize "café"\\notes\n',
+        max_tokens=completion_tokens,
+        schema={
+            "type": "object",
+            "description": "Résumé\nbrief",
+            "default": [None] * 2500,
+        },
+    )
+    unbounded = text_generation._payload_token_estimate(
+        api.build_structured_generation_payload(request)
+    )
+    context_window = unbounded + completion_tokens
+    executor = hass.async_add_executor_job
+    for remaining in (context_window, context_window - 1):
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def gated(job, *args):
+            started.set()
+            await release.wait()
+            return await executor(job, *args)
+
+        monkeypatch.setattr(hass, "async_add_executor_job", gated)
+        registry = GroqModelRegistry([GroqModel(model, context_window=remaining)])
+        validation = asyncio.create_task(
+            async_request_context_window_error(hass, registry, request)
+        )
+        try:
+            async with asyncio.timeout(3):
+                await started.wait()
+                loop = asyncio.get_running_loop()
+                checkpoint = loop.create_future()
+                loop.call_soon(checkpoint.set_result, None)
+                await checkpoint
+                assert not validation.done()
+                release.set()
+                result = await validation
+            assert (result is None) == (remaining == context_window)
+        finally:
+            release.set()
+            await asyncio.gather(validation, return_exceptions=True)
+
+
+def test_context_budget_preserves_escaping_and_exact_admission_boundary():
+    value = 'é"\\\n\x01🚀' * 3000
+    tokens = (len(json.dumps(value, ensure_ascii=False).encode()) + 3) // 4
+    estimates = {}
+    assert text_generation._payload_token_estimate(value, estimates, budget=100) > 100
+    escape_budget = len(value) // 4 + 1
+    assert (
+        text_generation._payload_token_estimate(value, estimates, budget=escape_budget)
+        > escape_budget
+    )
+    assert id(value) not in estimates
+    assert (
+        text_generation._payload_token_estimate(value, estimates, budget=tokens)
+        == tokens
+    )
+    assert estimates[id(value)] == (value, tokens)
+    compact_tuple = (value, {"nested": [True, False, None], 2.5: {}, None: ()})
+    tuple_tokens = (
+        len(
+            json.dumps(
+                compact_tuple, separators=(",", ":"), ensure_ascii=False
+            ).encode()
+        )
+        + 3
+    ) // 4
+    assert (
+        text_generation._payload_token_estimate(compact_tuple, budget=tuple_tokens)
+        == tuple_tokens
+    )
+    assert text_generation._payload_token_estimate(([], [], [], []), budget=1) > 1
+    assert text_generation._payload_token_estimate(({object(): "invalid"},)) == 0
+
+
+@pytest.mark.asyncio
+async def test_cache_executor_submission_failure_releases_slot(hass, monkeypatch):
+    cache = GroqPromptCache()
+    executor = hass.async_add_executor_job
+
+    def fail(*_args):
+        raise RuntimeError("fixture cannot submit")
+
+    monkeypatch.setattr(hass, "async_add_executor_job", fail)
+    async with asyncio.timeout(3):
+        for _ in range(8):
+            with pytest.raises(RuntimeError, match="fixture cannot submit"):
+                await cache.async_run_job(hass, len, [])
+        monkeypatch.setattr(hass, "async_add_executor_job", executor)
+        assert await cache.async_run_job(hass, len, [0]) == 1
 
 
 @pytest.mark.asyncio
@@ -1395,7 +2045,7 @@ def test_tool_execution_cannot_mutate_native_trace_arguments(monkeypatch, wire_f
     result = client._chat_result({"choices": [{"message": {"tool_calls": [call]}}]})
     trace = _assistant_native(result)
     if wire_format:
-        monkeypatch.setattr(chat, "deepcopy", unexpected_copy)
+        monkeypatch.setattr(chat, "copy_json_object", unexpected_copy)
 
     (tool_input,) = _result_tool_calls(result)
     tool_input.tool_args["area"] = "kitchen_id"

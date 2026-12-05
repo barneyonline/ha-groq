@@ -34,6 +34,7 @@ from pytest_homeassistant.common import (
     async_fire_time_changed,
 )
 
+from custom_components.groq import services as groq_services
 from custom_components.groq import async_migrate_entry, async_unload_entry
 from custom_components.groq.api import (
     GroqApiClient,
@@ -2511,3 +2512,113 @@ async def test_inflight_text_finishes_without_restoring_unloaded_runtime(
         if not action.done():
             action.cancel()
         await asyncio.gather(action, return_exceptions=True)
+
+
+@pytest.mark.parametrize("action_name", ["generate_text", "analyze_image"])
+@pytest.mark.parametrize("cache_enabled", [True, False])
+async def test_identical_cold_service_calls_share_only_cacheable_generation(
+    hass, monkeypatch, action_name, cache_enabled
+):
+    callers = 8
+    entered, release = asyncio.Event(), asyncio.Event()
+    action_data = {"prompt": "Return ok"}
+    if action_name == "generate_text":
+        service = text_service(model="openai/gpt-oss-20b")
+        action_data["prompt"] = "Return ok" + "x" * (64 * 1024)
+        action_data["service_id"] = "text-service"
+    else:
+        service = {
+            "subentry_id": "audit-vision",
+            "subentry_type": "image_recognition",
+            "title": "Audit Vision",
+            "unique_id": None,
+            "data": {
+                "name": "Audit Vision",
+                "service_type": "image_recognition",
+                "model": "fixture-vision",
+            },
+        }
+        action_data.update(
+            service_id="audit-vision", image_url="data:image/png;base64,YQ=="
+        )
+    service["data"]["prompt_caching"] = cache_enabled
+    entry = account(
+        hass,
+        services=[service],
+        options={"enabled_features": ["prompt_caching"]} if cache_enabled else None,
+    )
+    responses = []
+
+    class HeldResponse(Response):
+        async def iter_chunked(self, size):
+            await release.wait()
+            async for chunk in super().iter_chunked(size):
+                yield chunk
+
+    class HeldSession(LifecycleSession):
+        def request(self, method, url, **kwargs):
+            if url.endswith("/models"):
+                return DummyResponse(
+                    200,
+                    {},
+                    {
+                        "data": [
+                            {"id": "openai/gpt-oss-20b"},
+                            {
+                                "id": "fixture-vision",
+                                "capabilities": ["vision", "prompt_caching"],
+                            },
+                        ]
+                    },
+                )
+            assert url.endswith("/chat/completions")
+            response = HeldResponse(body=b'{"choices":[{"message":{"content":"ok"}}]}')
+            responses.append(response)
+            return response
+
+    session = HeldSession()
+    monkeypatch.setattr(
+        "custom_components.groq.api.async_get_clientsession", lambda _: session
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    reached_cache = 0
+    cached_response = groq_services._cached_response
+
+    async def track_cache(*args):
+        nonlocal reached_cache
+        reached_cache += 1
+        if reached_cache == callers:
+            entered.set()
+        return await cached_response(*args)
+
+    monkeypatch.setattr(groq_services, "_cached_response", track_cache)
+
+    async def call():
+        return await hass.services.async_call(
+            "groq", action_name, action_data, blocking=True, return_response=True
+        )
+
+    tasks = [asyncio.create_task(call()) for _ in range(callers)]
+    try:
+        async with asyncio.timeout(3):
+            await entered.wait()
+            release.set()
+            cold = await asyncio.gather(*tasks)
+            assert all(
+                result["text"] == "ok" and not result["cached"] for result in cold
+            )
+            assert len(responses) == (1 if cache_enabled else callers)
+            warm = await call()
+        assert warm["cached"] is cache_enabled
+        assert len(responses) == (1 if cache_enabled else callers + 1)
+        assert all(response.closed for response in responses)
+    finally:
+        release.set()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()

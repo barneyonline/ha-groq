@@ -41,7 +41,7 @@ from .structured import validate_json_schema_data
 from .text_generation import (
     compound_builtin_tools_error_message,
     request_body_options_error_message,
-    request_context_window_error,
+    async_request_context_window_error,
     service_generation_options,
     service_model,
     service_name,
@@ -310,7 +310,7 @@ class GroqAITaskEntity(AITaskEntity):
             )
         return data
 
-    def _raise_request_errors(
+    async def _async_raise_request_errors(
         self,
         request: TextGenerationRequest,
         history_cache: ChatHistoryCache,
@@ -328,7 +328,8 @@ class GroqAITaskEntity(AITaskEntity):
             request.extra_body,
         ):
             raise translated_error(error, "invalid_request_options")
-        if error := request_context_window_error(
+        if error := await async_request_context_window_error(
+            self.hass,
             self._model_registry,
             request,
             string_estimates=history_cache.string_estimates,
@@ -401,7 +402,7 @@ class GroqAITaskEntity(AITaskEntity):
                 history_cache,
             )
             request, final_tool_round = prepare_tool_round(request, iteration)
-            self._raise_request_errors(request, history_cache)
+            await self._async_raise_request_errors(request, history_cache)
             result = await self._client.async_generate_text(request)
             await async_record_chat_completion(
                 self.hass,
@@ -432,7 +433,7 @@ class GroqAITaskEntity(AITaskEntity):
                 task, instructions, chat_log, history_cache
             ),
         )
-        self._raise_request_errors(request, history_cache)
+        await self._async_raise_request_errors(request, history_cache)
         result = await self._client.async_generate_text(request)
         data: Any = result.text
         if task.structure is not None or schema is not None:
@@ -527,7 +528,7 @@ class GroqAITaskEntity(AITaskEntity):
                     else service_strict(self._config_entry, self._service_data)
                 ),
             )
-            self._raise_request_errors(request, history_cache)
+            await self._async_raise_request_errors(request, history_cache)
             try:
                 response = await self._client.async_generate_structured(request)
             except GroqApiError as err:

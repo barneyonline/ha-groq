@@ -35,7 +35,7 @@ from .runtime import async_get_runtime
 from .text_generation import (
     compound_builtin_tools_error_message,
     request_body_options_error_message,
-    request_context_window_error,
+    async_request_context_window_error,
     service_generation_options,
     service_model,
     service_name,
@@ -184,7 +184,8 @@ class GroqConversationEntity(ConversationEntity):
                 request.compound_builtin_tools,
             ):
                 raise translated_error(error, "invalid_request_options")
-            if error := request_context_window_error(
+            if error := await async_request_context_window_error(
+                self.hass,
                 self._model_registry,
                 request,
                 string_estimates=history_cache.string_estimates,
@@ -297,7 +298,7 @@ class GroqConversationEntity(ConversationEntity):
             await async_add_tool_batch(
                 chat_log,
                 assistant_content,
-                self._client.ensure_open,
+                self._client,
                 notify_deltas=True,
             )
         elif (

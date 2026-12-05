@@ -14,12 +14,17 @@ from homeassistant.components.ai_task import GenDataTask
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
+from homeassistant.helpers.script import SCRIPT_MODE_QUEUED, Script
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.groq.ai_task import GroqAITaskEntity
 from custom_components.groq.api import GroqApiClient, TextGenerationRequest
 from custom_components.groq.chat import MAX_TOOL_ITERATIONS, prepare_tool_round
+from custom_components.groq.const import MAX_CONCURRENT_TOOL_CALLS
 from custom_components.groq.conversation import GroqConversationEntity
 from custom_components.groq.errors import GroqApiError, GroqResponseError
+from custom_components.groq.tool_admission import ToolCallSlots, async_tool_slot
 from custom_components.groq.tool_tasks import async_add_tool_batch
 
 from .test_foundation import DummyEntry
@@ -404,7 +409,9 @@ async def test_cancelled_consumer_stops_before_deferred_tool_creation(hass):
     log = DeferredChatLog(hass, "deferred")
     task = asyncio.create_task(
         async_add_tool_batch(
-            log, conversation.AssistantContent(agent_id="groq"), lambda: None
+            log,
+            conversation.AssistantContent(agent_id="groq"),
+            GroqApiClient(hass, api_key="fake"),
         )
     )
     async with asyncio.timeout(3):
@@ -456,7 +463,7 @@ async def test_wide_tool_batch_is_rejected_before_dispatch(hass, platform):
 @pytest.mark.parametrize("platform", PLATFORMS)
 @pytest.mark.parametrize("cancel", [False, True])
 async def test_tool_batch_limits_running_calls_and_preserves_results(
-    hass, platform, cancel
+    hass, monkeypatch, platform, cancel
 ):
     release = asyncio.Event()
     release_first = asyncio.Event()
@@ -469,10 +476,11 @@ async def test_tool_batch_limits_running_calls_and_preserves_results(
         if len(invoked) == 8:
             started.set()
         try:
-            if cancel and tool_input.id == "1-0":
+            if tool_input.id == "1-0":
                 await release_first.wait()
                 # Cancel after the first slot is freed and before its waiter resumes.
-                asyncio.get_running_loop().call_soon(task.cancel)
+                if cancel:
+                    asyncio.get_running_loop().call_soon(task.cancel)
             else:
                 await release.wait()
             return llm.ToolResult(data={"ok": True})
@@ -498,10 +506,19 @@ async def test_tool_batch_limits_running_calls_and_preserves_results(
         return llm.ToolResult(data={"independent": tool_input.id})
 
     client = GroqApiClient(hass, api_key="fake", session=TurnSession())
+    shared_queue_entered = asyncio.Event()
+    acquire = client.tool_slots.acquire
+
+    async def track_admission():
+        if client.tool_slots.locked():
+            shared_queue_entered.set()
+        return await acquire()
+
+    monkeypatch.setattr(client.tool_slots, "acquire", track_admission)
     turn, log = tool_turn(hass, platform, session, run_tool, client=client)
     independent, independent_log = tool_turn(
         hass,
-        platform,
+        "ai_task" if platform != "ai_task" else "assist_stream",
         independent_session,
         run_independent_tool,
         client=client,
@@ -509,23 +526,26 @@ async def test_tool_batch_limits_running_calls_and_preserves_results(
         prompt="Independent",
     )
     task = asyncio.create_task(turn())
+    independent_task = None
     try:
         async with asyncio.timeout(3):
             await started.wait()
             await asyncio.sleep(0)
-            assert len(invoked) == 8
+            independent_task = asyncio.create_task(independent())
+            await shared_queue_entered.wait()
+            assert not independent_task.done() and len(invoked) == 8 and not stopped
+            release_first.set()
+            await independent_task
+            assert independent_log.content[-2].result.data == {"independent": "1-0"}
+            assert len(independent_session.requests) == 2
             if cancel:
-                release_first.set()
                 with pytest.raises(asyncio.CancelledError):
                     await task
                 assert set(stopped) == set(invoked)
                 assert len(invoked) == 8
                 assert len(session.requests) == 1
             else:
-                await independent()
-                assert not task.done() and len(invoked) == 8 and not stopped
-                assert independent_log.content[-2].result.data == {"independent": "1-0"}
-                assert len(independent_session.requests) == 2
+                assert not task.done() and stopped == ["1-0"]
                 release.set()
                 await task
                 expected = [f"1-{index}" for index in range(12)]
@@ -546,6 +566,299 @@ async def test_tool_batch_limits_running_calls_and_preserves_results(
         release_first.set()
         release.set()
         await asyncio.gather(task, return_exceptions=True)
+        if independent_task is not None:
+            if not independent_task.done() and not independent_task.cancelling():
+                independent_task.cancel()
+            await asyncio.gather(independent_task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry_count", [1, 2])
+async def test_nested_tool_turn_rejects_deadlock_and_runs_remaining_tools(
+    hass, entry_count
+):
+    width = MAX_CONCURRENT_TOOL_CALLS
+    barrier = asyncio.Barrier(width * entry_count)
+    outer = {
+        f"Outer {entry}": ToolSession(width, final_round=2)
+        for entry in range(entry_count)
+    }
+    routes = dict(outer)
+    outcomes = []
+
+    class TurnSession:
+        def request(self, method, url, **kwargs):
+            prompt = next(
+                message["content"]
+                for message in kwargs["json"]["messages"]
+                if message["role"] == "user"
+            )
+            return routes[prompt].request(method, url, **kwargs)
+
+    clients = [
+        GroqApiClient(hass, api_key="fake", session=TurnSession())
+        for _ in range(entry_count)
+    ]
+
+    async def run_child(_):
+        return llm.ToolResult(data={"nested": True})
+
+    def outer_turn(entry):
+        async def run_tool(tool_input):
+            await barrier.wait()
+            prompt = f"Nested {entry} {tool_input.id}"
+            session = routes[prompt] = ToolSession(1, final_round=2)
+            child, child_log = tool_turn(
+                hass,
+                "ai_task",
+                session,
+                run_child,
+                client=clients[(entry + 1) % entry_count],
+                fixture_id=f"{entry}-{tool_input.id}",
+                prompt=prompt,
+            )
+            await child()
+            result = child_log.content[-2].result
+            outcomes.append(result.error)
+            if result.error:
+                assert result.data["error"] == "tool_slots_busy"
+                assert "nested tool call" in result.data["error_text"]
+            else:
+                assert result.data == {"nested": True}
+            return llm.ToolResult(data={"ok": True})
+
+        prompt = f"Outer {entry}"
+        return tool_turn(
+            hass,
+            "ai_task",
+            outer[prompt],
+            run_tool,
+            client=clients[entry],
+            fixture_id=prompt,
+            prompt=prompt,
+        )
+
+    turns = [outer_turn(entry) for entry in range(entry_count)]
+    async with asyncio.timeout(3):
+        await asyncio.gather(*(turn() for turn, _ in turns))
+    assert len(routes) == (width + 1) * entry_count
+    assert all(len(session.requests) == 2 for session in routes.values())
+    assert any(outcomes)
+    assert not all(outcomes)
+    for _, log in turns:
+        assert sum(item.role == "tool_result" for item in log.content) == width
+
+
+@pytest.mark.asyncio
+async def test_nested_tool_waits_for_an_independent_holder_of_the_same_pool(hass):
+    slots = ToolCallSlots(2)
+    holder_ready, release_holder = asyncio.Event(), asyncio.Event()
+
+    async def hold_independent_slot():
+        async with async_tool_slot(hass, slots) as admitted:
+            assert admitted
+            holder_ready.set()
+            await release_holder.wait()
+
+    holder = asyncio.create_task(hold_independent_slot())
+    try:
+        async with asyncio.timeout(3):
+            await holder_ready.wait()
+            async with async_tool_slot(hass, slots) as admitted:
+                assert admitted
+                asyncio.get_running_loop().call_soon(release_holder.set)
+                async with async_tool_slot(hass, slots) as nested_admitted:
+                    assert nested_admitted
+            await holder
+    finally:
+        release_holder.set()
+        await asyncio.gather(holder, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_nested_tool_wait_times_out_with_queued_ha_script(hass, monkeypatch):
+    monkeypatch.setattr(
+        "custom_components.groq.tool_admission.NESTED_TOOL_SLOT_TIMEOUT", 0.1
+    )
+    slots = ToolCallSlots()
+    all_holders = asyncio.Barrier(slots.capacity)
+    nested_results = []
+
+    async def run_nested_tool(_call):
+        async with async_tool_slot(hass, slots) as admitted:
+            nested_results.append(admitted)
+
+    hass.services.async_register("probe", "call_nested_tool", run_nested_tool)
+    script = Script(
+        hass,
+        [{"action": "probe.call_nested_tool"}],
+        "Queued tool script",
+        "script",
+        script_mode=SCRIPT_MODE_QUEUED,
+        max_runs=slots.capacity,
+    )
+
+    async def run_outer_tool():
+        async with async_tool_slot(hass, slots) as admitted:
+            assert admitted
+            await all_holders.wait()
+            await script.async_run(context=Context())
+
+    async with asyncio.timeout(3), asyncio.TaskGroup() as tasks:
+        for _ in range(slots.capacity):
+            tasks.create_task(run_outer_tool())
+
+    assert nested_results == [False, *([True] * (slots.capacity - 1))]
+
+
+@pytest.mark.asyncio
+async def test_detached_nested_wait_stops_counting_a_released_ancestor(hass):
+    account_a, account_b = ToolCallSlots(1), ToolCallSlots(1)
+    b_active, child_waiting = asyncio.Event(), asyncio.Event()
+    a_active, release_a = asyncio.Event(), asyncio.Event()
+    allow_b_to_wait, b_waiting = asyncio.Event(), asyncio.Event()
+
+    async def hold_b_then_wait_for_a():
+        async with async_tool_slot(hass, account_b) as admitted:
+            assert admitted
+            b_active.set()
+            await allow_b_to_wait.wait()
+            b_waiting.set()
+            async with async_tool_slot(hass, account_a) as nested_admitted:
+                assert nested_admitted
+
+    async def hold_a():
+        async with async_tool_slot(hass, account_a) as admitted:
+            assert admitted
+            a_active.set()
+            await release_a.wait()
+
+    async def detached_child():
+        child_waiting.set()
+        async with async_tool_slot(hass, account_b) as admitted:
+            assert admitted
+
+    b_turn = asyncio.create_task(hold_b_then_wait_for_a())
+    tasks = [b_turn]
+    try:
+        async with asyncio.timeout(3):
+            await b_active.wait()
+            async with async_tool_slot(hass, account_a) as admitted:
+                assert admitted
+                tasks.append(asyncio.create_task(detached_child()))
+                await child_waiting.wait()
+            tasks.append(asyncio.create_task(hold_a()))
+            await a_active.wait()
+            allow_b_to_wait.set()
+            await b_waiting.wait()
+            assert not b_turn.done()
+            release_a.set()
+            await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_detached_call_inherits_context_while_ancestor_holds_slot(hass):
+    slots = ToolCallSlots(1)
+
+    async def detached_child():
+        async with async_tool_slot(hass, slots) as admitted:
+            return admitted
+
+    async with async_tool_slot(hass, slots) as admitted:
+        assert admitted
+        child = asyncio.create_task(detached_child())
+        await asyncio.sleep(0)
+    async with asyncio.timeout(3):
+        assert not await child
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_tool_slots_stay_in_use_when_account_runtime_reloads(hass, monkeypatch):
+    assert await async_setup_component(hass, "homeassistant", {})
+    entry = MockConfigEntry(domain="groq", data={"api_key": "fake"})
+    entry.add_to_hass(hass)
+    held, release, queued, new_started = (
+        asyncio.Event(),
+        asyncio.Event(),
+        asyncio.Event(),
+        asyncio.Event(),
+    )
+    old_calls = ToolSession(MAX_CONCURRENT_TOOL_CALLS, final_round=2)
+    new_calls = ToolSession(1, final_round=2)
+    running = 0
+
+    class TurnSession:
+        def request(self, method, url, **kwargs):
+            if url.endswith("/models"):
+                return Response(body=b'{"data":[{"id":"openai/gpt-oss-20b"}]}')
+            prompt = next(
+                message["content"]
+                for message in kwargs["json"]["messages"]
+                if message["role"] == "user"
+            )
+            target = old_calls if prompt == "Old" else new_calls
+            return target.request(method, url, **kwargs)
+
+    transport = TurnSession()
+    monkeypatch.setattr(
+        "custom_components.groq.api.async_get_clientsession", lambda _: transport
+    )
+
+    async def old_tool(_):
+        nonlocal running
+        running += 1
+        if running == MAX_CONCURRENT_TOOL_CALLS:
+            held.set()
+        try:
+            await release.wait()
+            return llm.ToolResult(data={"ok": True})
+        finally:
+            running -= 1
+
+    async def new_tool(_):
+        new_started.set()
+        return llm.ToolResult(data={"ok": True})
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    old = entry.runtime_data.client
+    turn, _ = tool_turn(hass, "ai_task", old_calls, old_tool, client=old, prompt="Old")
+    old_task = asyncio.create_task(turn())
+    new_task = None
+    try:
+        async with asyncio.timeout(3):
+            await held.wait()
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            new = entry.runtime_data.client
+            assert new is not old and new.tool_slots is old.tool_slots
+            acquire = new.tool_slots.acquire
+
+            async def track_admission():
+                queued.set()
+                return await acquire()
+
+            monkeypatch.setattr(new.tool_slots, "acquire", track_admission)
+            turn, _ = tool_turn(
+                hass, "ai_task", new_calls, new_tool, client=new, prompt="New"
+            )
+            new_task = asyncio.create_task(turn())
+            await queued.wait()
+            assert not new_started.is_set()
+            release.set()
+            with pytest.raises(GroqApiError, match="unloaded"):
+                await old_task
+            await new_task
+        assert new_started.is_set() and running == 0
+    finally:
+        release.set()
+        await asyncio.gather(old_task, return_exceptions=True)
+        if new_task is not None:
+            await asyncio.gather(new_task, return_exceptions=True)
 
 
 @pytest.mark.asyncio

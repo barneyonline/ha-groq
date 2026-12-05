@@ -6,8 +6,9 @@ import json
 import mimetypes
 from base64 import b64decode, b64encode
 from binascii import Error as BinasciiError
-from collections.abc import Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from copy import deepcopy
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import Any, cast
@@ -58,7 +59,9 @@ from .const import (
 )
 from .errors import translated_service_error
 from .feature_registry import GroqFeature
+from .json_utils import JSON_EXECUTOR_THRESHOLD, estimated_json_size_exceeds
 from .model_registry import DEFAULT_VISION_MODEL, GroqCapability, GroqModelRegistry
+from .prompt_cache import GroqPromptCache
 from .repairs import (
     async_create_model_configuration_issue,
     async_delete_model_configuration_issue,
@@ -71,7 +74,7 @@ from .text_generation import (
     generation_options,
     request_body_compound_builtin_tools,
     request_body_options_error_message,
-    request_context_window_error,
+    async_request_context_window_error,
     service_prompt_caching,
 )
 from .types import GroqConfigEntry
@@ -263,6 +266,17 @@ def _cache_key(namespace: str, data: dict[str, Any]) -> str:
     """Return a stable cache key without exposing raw prompt text."""
     encoded = json.dumps(data, sort_keys=True, default=str, separators=(",", ":"))
     return f"{namespace}:{sha256(encoded.encode('utf-8')).hexdigest()}"
+
+
+async def _async_cache_key(
+    hass: HomeAssistant, cache: GroqPromptCache, namespace: str, data: dict[str, Any]
+) -> str:
+    """Hash large cache keys within the account's executor budget."""
+    if estimated_json_size_exceeds(
+        data, JSON_EXECUTOR_THRESHOLD, use_encoded_upper_bound=True
+    ):
+        return await cache.async_run_job(hass, partial(_cache_key, namespace), data)
+    return _cache_key(namespace, data)
 
 
 def _domain_data(hass: HomeAssistant) -> dict[str, Any]:
@@ -657,32 +671,22 @@ def _prompt_cache_allowed(runtime: GroqRuntimeData, model: str) -> bool:
     ) and runtime.model_registry.supports(model, GroqFeature.PROMPT_CACHING)
 
 
-async def _cache_get(
+async def _cached_response(
     hass: HomeAssistant,
     runtime: GroqRuntimeData,
     model: str,
     key: str | None,
-) -> GroqServiceResponse | None:
-    """Return a cached response when local response caching is enabled."""
+    generate: Callable[[], Awaitable[GroqServiceResponse]],
+) -> GroqServiceResponse:
+    """Reuse a response only when the caller selected a cache key."""
     if key is None or not _prompt_cache_allowed(runtime, model):
-        return None
-    cached = await runtime.prompt_cache.async_get(hass, key)
-    if cached is None:
-        return None
-    cached["cached"] = True
-    return cached
-
-
-async def _cache_set(
-    hass: HomeAssistant,
-    runtime: GroqRuntimeData,
-    model: str,
-    key: str | None,
-    response: GroqServiceResponse,
-) -> None:
-    """Store a response when local response caching is enabled."""
-    if key is not None and _prompt_cache_allowed(runtime, model):
-        await runtime.prompt_cache.async_set(hass, key, response)
+        return await generate()
+    response, cached = await runtime.prompt_cache.async_get_or_create(
+        hass, key, generate, can_store=lambda: _prompt_cache_allowed(runtime, model)
+    )
+    if cached:
+        response["cached"] = True
+    return response
 
 
 def _image_data_url(content: bytes, content_type: str | None) -> str:
@@ -1101,10 +1105,14 @@ def _handle_generate_text(
             )
         _ensure_completion_token_limit(runtime, request)
         _ensure_request_body_features(runtime, request)
-        if error := request_context_window_error(runtime.model_registry, request):
+        if error := await async_request_context_window_error(
+            hass, runtime.model_registry, request
+        ):
             raise _service_error("request_invalid", error, message=error)
         key = (
-            _cache_key(
+            await _async_cache_key(
+                hass,
+                runtime.prompt_cache,
                 "text_generation",
                 {
                     "service_id": service_data.get(UNIQUE_ID),
@@ -1122,14 +1130,12 @@ def _handle_generate_text(
             and _prompt_cache_allowed(runtime, request.model)
             else None
         )
-        if cached := await _cache_get(hass, runtime, request.model, key):
-            return cached
 
-        if isinstance(request, StructuredGenerationRequest):
-            response = await runtime.client.async_generate_structured(request)
-        else:
+        async def generate() -> GroqServiceResponse:
+            if isinstance(request, StructuredGenerationRequest):
+                return await runtime.client.async_generate_structured(request)
             result = await runtime.client.async_generate_text(request)
-            response = {
+            return {
                 "text": result.text,
                 "reasoning": result.reasoning,
                 "executed_tools": result.executed_tools or [],
@@ -1139,8 +1145,8 @@ def _handle_generate_text(
                 "usage": result.usage,
                 "cached": False,
             }
-        await _cache_set(hass, runtime, request.model, key, response)
-        return response
+
+        return await _cached_response(hass, runtime, request.model, key, generate)
 
     return handler
 
@@ -1180,8 +1186,9 @@ def _handle_vision(
             protect_free_tier=_service_protect_free_tier(service_data),
         )
         key = (
-            await hass.async_add_executor_job(
-                _cache_key,
+            await _async_cache_key(
+                hass,
+                runtime.prompt_cache,
                 namespace,
                 {
                     "service_id": service_data.get(UNIQUE_ID),
@@ -1195,18 +1202,17 @@ def _handle_vision(
             and _prompt_cache_allowed(runtime, request.model)
             else None
         )
-        if cached := await _cache_get(hass, runtime, request.model, key):
-            return cached
 
-        result = await runtime.client.async_analyze_image(request)
-        response = {
-            "text": result.text,
-            "model": result.model,
-            "usage": result.usage,
-            "cached": False,
-        }
-        await _cache_set(hass, runtime, request.model, key, response)
-        return response
+        async def generate() -> GroqServiceResponse:
+            result = await runtime.client.async_analyze_image(request)
+            return {
+                "text": result.text,
+                "model": result.model,
+                "usage": result.usage,
+                "cached": False,
+            }
+
+        return await _cached_response(hass, runtime, request.model, key, generate)
 
     return handler
 

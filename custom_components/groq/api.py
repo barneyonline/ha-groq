@@ -48,6 +48,7 @@ from .rate_limit import GroqRateLimiter
 from .repairs import async_create_model_access_issue, async_delete_model_access_issue
 from .streaming import ChatStream
 from .structured import validate_json_schema_data
+from .tool_admission import ToolCallSlots
 from .usage import GroqUsage
 
 _LOGGER = logging.getLogger(__name__)
@@ -606,10 +607,12 @@ class GroqApiClient:
         auth_failure_callback: Callable[[], None] | None = None,
         entry_id: str | None = None,
         audio_spool_budget: AudioSpoolBudget | None = None,
+        tool_slots: ToolCallSlots | None = None,
         repair_context_is_current: Callable[[], bool] | None = None,
     ) -> None:
         self._hass = hass
         self.usage = GroqUsage()
+        self.tool_slots = tool_slots or ToolCallSlots()
         self.audio_spool_budget = audio_spool_budget or AudioSpoolBudget()
         self._entry_id = entry_id
         self._closed = False
@@ -718,7 +721,7 @@ class GroqApiClient:
                 break
             if not flight.task.cancelling():
                 break
-            await asyncio.shield(asyncio.gather(flight.task, return_exceptions=True))
+            await flight.async_wait_for_cleanup()
         try:
             models = await flight.async_wait()
             self.ensure_open()
@@ -1047,9 +1050,7 @@ class GroqApiClient:
                 if flight.task.cancelling():
                     # A previous caller cancelled the last waiter. Keep owning
                     # its cleanup, but never attach a new caller to cancelled work.
-                    await asyncio.shield(
-                        asyncio.gather(flight.task, return_exceptions=True)
-                    )
+                    await flight.async_wait_for_cleanup()
                     continue
                 break
             if len(self._speech_inflight) >= MAX_SPEECH_INFLIGHT + MAX_SPEECH_QUEUED:

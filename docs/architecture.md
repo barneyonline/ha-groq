@@ -16,6 +16,9 @@ owns one shared `GroqApiClient`, model/feature registries, cooldown tracking,
 response cache and indexed service configuration. Services select their target by
 subentry identity; account actions select the config entry. Entity/device IDs are
 stable and associated with the matching HA config subentry.
+The runtime also shares the entry's tool-slot pool across reloads. The client
+retains the pool while its tools are active. The tool admission module controls
+how slots are acquired and released.
 
 Account option values override entry data. Service settings override account
 settings, and explicitly supplied action fields override service defaults. An
@@ -58,7 +61,7 @@ flowchart TD
 | `conversation.py`, `ai_task.py` | HA platform entrypoints and platform-specific result handling |
 | `chat.py` | Shared ChatLog, attachment/history and tool-call adaptation |
 | `json_utils.py` | Shared size estimates for selecting inline or executor JSON encoding |
-| `tool_tasks.py` | Ownership and cancellation of Home Assistant tool batches |
+| `tool_tasks.py`, `tool_admission.py` | Ownership, cancellation, and account-wide admission of Home Assistant tool batches |
 | `text_generation.py`, `structured.py` | Effective generation options, request checks and local schema validation |
 | `services.py` | Authorized action target resolution, response actions and dynamic descriptions |
 | `attachments.py` | Authorized bounded media reads and attachment conversion |
@@ -92,12 +95,18 @@ requests.
 
 Assist and AI Task consume HA ChatLog through the shared adapter. History is
 trimmed before loading attachments, keeping complete tool exchanges, and converted
-attachments are reused within one turn. The current input has first claim on the
+attachments are reused within one turn. System instruction positions are reused
+across turns in the same HA chat log. The current input has first claim on the
 request's attachment budget. Before dispatch through HA's LLM API, the integration
 checks that tool arguments are JSON objects, call IDs are valid and function names
 are exposed in the request. The integration cancels and drains its tool tasks when
-a turn is interrupted. The final completion in the tool loop is reserved for an
-answer.
+a turn is interrupted. Each account runs up to eight tool calls across its Assist
+and AI Task turns. Nested calls return a busy result if their inherited tool
+context indicates a wait cycle or if a slot stays unavailable for five seconds.
+The timeout covers dependencies outside the integration, such as queued HA
+scripts. A detached turn started by a custom tool can inherit the same context
+while the parent holds its slot. The final completion in the tool loop is
+reserved for an answer.
 
 No-tool AI Task calls also use the prepared HA context and record final assistant
 content. Task-provided structure takes precedence over a configured service schema.
@@ -146,6 +155,9 @@ it does not promise replay of arbitrary failed generation/tool operations.
 Local response caching is opt-in for each eligible service. An explicit service
 opt-out wins over another service enabling the feature. Cached JSON is serialized
 so a caller cannot mutate a future response through nested dictionaries or lists.
+Matching cache misses share any generation already in flight. Callers retain independent
+cancellation and response objects. Large key hashes and response copies share the
+loaded account runtime's executor allowance with cache reads and writes.
 TTL expiry occurs before capacity eviction. Item limits are supplemented by a
 16 MiB budget for serialized responses and keys per account runtime. This bounds
 stored content; it is not a precise limit on Python object/process memory.
