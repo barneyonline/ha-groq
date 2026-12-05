@@ -57,6 +57,7 @@ from custom_components.groq.const import (
     VISION_MODELS,
 )
 from custom_components.groq.conversation import GroqConversationEntity
+from custom_components.groq.tool_admission import ToolCallSlots
 from custom_components.groq.feature_registry import (
     CONF_ENABLED_FEATURES,
     GroqFeature,
@@ -174,6 +175,7 @@ class DummyTextClient:
 class DummyToolTextClient:
     def __init__(self):
         self.requests = []
+        self.tool_slots = ToolCallSlots()
 
     def ensure_open(self):
         return None

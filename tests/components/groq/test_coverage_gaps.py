@@ -4,7 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import aiohttp
 import pytest
@@ -159,9 +159,8 @@ from custom_components.groq.services import (
     _audio_from_call,
     _audio_from_local_path,
     _audio_from_media_source,
-    _cache_get,
     _cache_key,
-    _cache_set,
+    _cached_response,
     _coerce_completion_tokens,
     _ensure_completion_token_limit,
     _entry_from_call,
@@ -2831,9 +2830,14 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
     )
 
     key = _cache_key("ns", {"b": 2, "a": 1})
-    await _cache_set(hass, runtime, "openai/gpt-oss-20b", key, {"text": "cached"})
-    assert (await _cache_get(hass, runtime, "openai/gpt-oss-20b", key))["cached"]
-    assert await _cache_get(hass, runtime, "llama-3.1-8b-instant", "missing") is None
+    generate = AsyncMock(return_value={"text": "cached", "cached": False})
+    assert not (
+        await _cached_response(hass, runtime, "openai/gpt-oss-20b", key, generate)
+    )["cached"]
+    assert (await _cached_response(hass, runtime, "openai/gpt-oss-20b", key, generate))[
+        "cached"
+    ]
+    generate.assert_awaited_once()
 
     structured = await _handle_generate_structured(hass)(
         service_call(

@@ -478,7 +478,7 @@ class GroqTTSEntity(TextToSpeechEntity):
             if not flight.task.cancelling():
                 await flight.async_wait()
                 return
-            await asyncio.shield(asyncio.gather(flight.task, return_exceptions=True))
+            await flight.async_wait_for_cleanup()
 
     async def _async_probe_ffmpeg(
         self, capability: tuple[str, bool, int | None]

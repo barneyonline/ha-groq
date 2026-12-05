@@ -22,12 +22,12 @@
 
 ## Key features
 
-- **Assist conversations:** Streaming replies, Home Assistant tools and optional browser search with citations. Each Assist or AI Task request shares a four-image, 20 MiB attachment limit across the current input and retained history. Each tool round accepts up to 64 Home Assistant calls and runs up to eight at a time.
+- **Assist conversations:** Streaming replies, Home Assistant tools and optional browser search with citations. Each Assist or AI Task request shares a four-image, 20 MiB attachment limit across the current input and retained history. Each tool round accepts up to 64 Home Assistant calls. Up to eight calls run at a time across all Assist and AI Task turns on a Groq account entry.
 - **AI Tasks and automations:** Generate text and validated structured output.
 - **Speech recognition:** Voice pipelines, recorded-audio transcription and translation into English.
 - **Text-to-speech:** Orpheus voices, playback options and optional Long TTS.
 - **Image recognition:** Analyze camera and media images, and extract text.
-- **Usage and diagnostics:** Optional token and response-time sensors, local caching and per-service rate-limit protection.
+- **Usage and diagnostics:** Optional token and response-time sensors, local caching and per-service rate-limit protection. Matching text and vision cache misses can share an in-flight request. Large cache operations wait for executor capacity.
 
 ## At a glance
 

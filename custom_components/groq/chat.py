@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from collections.abc import Sized
 from contextvars import copy_context
-from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from typing import Any, cast
 
@@ -24,7 +23,11 @@ from .attachments import (
 )
 from .errors import GroqResponseError, translated_error
 from .feature_registry import GroqFeature
-from .json_utils import JSON_EXECUTOR_THRESHOLD, estimated_json_size_exceeds
+from .json_utils import (
+    JSON_EXECUTOR_THRESHOLD,
+    copy_json_object,
+    estimated_json_size_exceeds,
+)
 from .model_registry import GroqModelRegistry
 from .text_generation import _serialized_json_string_token_estimate
 
@@ -73,6 +76,46 @@ async def async_tool_calls_for_completion(
 
 
 @dataclass(slots=True)
+class _SystemPromptIndex:
+    """Index system instructions across turns on HA's append-only chat history."""
+
+    positions: list[int] = field(default_factory=list)
+    content_identity: int = 0
+    scanned_count: int = 0
+    last_scanned: Any = None
+
+    def system_instructions(self, content: list[Any]) -> list[dict[str, Any]]:
+        """Read HA's replaceable first item and index newly appended instructions."""
+        if (
+            id(content) != self.content_identity
+            or len(content) < self.scanned_count
+            or (
+                self.scanned_count > 1
+                and content[self.scanned_count - 1] is not self.last_scanned
+            )
+        ):
+            self.positions.clear()
+            self.scanned_count = 0
+
+        for position in range(max(1, self.scanned_count), len(content)):
+            if _content_role(content[position]) == "system":
+                self.positions.append(position)
+        self.content_identity = id(content)
+        self.scanned_count = len(content)
+        self.last_scanned = content[-1] if self.scanned_count > 1 else None
+
+        messages: list[dict[str, Any]] = []
+        if content and _content_role(content[0]) == "system":
+            if prompt := _content_text(content[0]):
+                messages.append({"role": "system", "content": prompt})
+        for position in self.positions:
+            item = content[position]
+            if _content_role(item) == "system" and (prompt := _content_text(item)):
+                messages.append({"role": "system", "content": prompt})
+        return messages
+
+
+@dataclass(slots=True)
 class ChatHistoryCache:
     """Reuse completed log content while a single tool loop appends messages."""
 
@@ -81,25 +124,21 @@ class ChatHistoryCache:
     )
     tool_payloads: dict[tuple[int, bool], tuple[Any, str]] = field(default_factory=dict)
     string_estimates: dict[int, tuple[str, int]] = field(default_factory=dict)
-    system_messages: list[dict[str, Any]] = field(default_factory=list)
-    scanned_count: int = 0
+    system_index: _SystemPromptIndex = field(default_factory=_SystemPromptIndex)
 
-    def system_instructions(self, content: list[Any]) -> list[dict[str, Any]]:
-        """Read HA's replaceable first item and scan newly appended instructions."""
-        if len(content) < self.scanned_count:
-            self.system_messages.clear()
-            self.scanned_count = 0
-        for index in range(max(1, self.scanned_count), len(content)):
-            item = content[index]
-            if _content_role(item) == "system" and (prompt := _content_text(item)):
-                self.system_messages.append({"role": "system", "content": prompt})
-        self.scanned_count = len(content)
-        messages: list[dict[str, Any]] = []
-        if content and _content_role(content[0]) == "system":
-            if prompt := _content_text(content[0]):
-                messages.append({"role": "system", "content": prompt})
-        messages.extend(message.copy() for message in self.system_messages)
-        return messages
+    def system_instructions(
+        self, chat_log: conversation.ChatLog
+    ) -> list[dict[str, Any]]:
+        """Let the native log own the lightweight index for its session lifetime."""
+        if not isinstance(chat_log, conversation.ChatLog):
+            return self.system_index.system_instructions(chat_log.content)
+        index: _SystemPromptIndex | None = getattr(
+            chat_log, "_groq_system_prompt_index", None
+        )
+        if index is None:
+            index = _SystemPromptIndex()
+            setattr(chat_log, "_groq_system_prompt_index", index)
+        return index.system_instructions(chat_log.content)
 
     async def async_serialize_tool(
         self,
@@ -326,7 +365,7 @@ def _chat_log_history(
     cache: ChatHistoryCache,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Build descriptors for system instructions and the retained history tail."""
-    system_messages = cache.system_instructions(chat_log.content)
+    system_messages = cache.system_instructions(chat_log)
     selected: list[tuple[Any, str]] = []
     newest_user_offset = next(
         (
@@ -510,11 +549,7 @@ def _result_tool_calls(result: ChatCompletionResult) -> list[llm.ToolInput]:
             )
         call_ids.add(call_id)
         if not isinstance(wire_arguments, str):
-            try:
-                tool_args = deepcopy(tool_args)
-            except RecursionError:
-                # Python's JSON decoder accepts deeper arguments than deepcopy.
-                tool_args = json.loads(json.dumps(tool_args))
+            tool_args = copy_json_object(tool_args)
         tool_inputs.append(
             llm.ToolInput(
                 tool_name=tool_name,

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import re
+from collections.abc import Iterable
 from dataclasses import fields
 from typing import Any, TypedDict
 
 import probatio
+from homeassistant.core import HomeAssistant
 
 from .api import (
     RESERVED_CHAT_BODY_OPTIONS,
@@ -51,6 +52,7 @@ from .const import (
     UNIQUE_ID,
 )
 from .feature_registry import GroqFeature
+from .json_utils import compact_json_utf8_size, large_json_structure
 from .model_registry import GroqCapability, GroqModelRegistry
 from .subentries import service_data_for_type
 from .types import GroqConfigEntry
@@ -562,36 +564,53 @@ def _serialized_json_string_token_estimate(serialized: str) -> int:
     return _approximate_tokens(encoded_bytes)
 
 
+def _compact_value_token_estimate(value: Any, budget: int | None) -> int:
+    byte_limit = None if budget is None else budget * _APPROX_CHARS_PER_TOKEN
+    return _approximate_tokens(compact_json_utf8_size(value, limit=byte_limit))
+
+
 def _payload_token_estimate(
-    value: Any, string_estimates: dict[int, tuple[str, int]] | None = None
+    value: Any,
+    string_estimates: dict[int, tuple[str, int]] | None = None,
+    *,
+    budget: int | None = None,
 ) -> int:
-    """Return a rough token estimate for request payload values."""
+    """Estimate request tokens, stopping once the budget is known to be exceeded."""
     if value is None:
         return 0
+    items: Iterable[Any]
     if isinstance(value, dict):
         # Image URLs, especially base64 data, encode transport bytes rather than
         # text tokens. The provider enforces its model-specific image budget.
         if value.get("type") == "image_url":
             return 0
-        return sum(
-            _payload_token_estimate(item, string_estimates) for item in value.values()
+        items = value.values()
+    elif isinstance(value, list):
+        items = value
+    elif isinstance(value, str):
+        if len(value) < 1024:
+            string_estimates = None
+        if string_estimates is not None and (
+            estimate := string_estimates.get(id(value))
+        ):
+            return estimate[1]
+        tokens = _compact_value_token_estimate(value, budget)
+        if string_estimates is not None and (budget is None or tokens <= budget):
+            string_estimates[id(value)] = (value, tokens)
+        return tokens
+    else:
+        try:
+            return _compact_value_token_estimate(value, budget)
+        except TypeError:
+            return 0
+
+    tokens = 0
+    for item in items:
+        tokens += _payload_token_estimate(
+            item, string_estimates, budget=None if budget is None else budget - tokens
         )
-    if isinstance(value, list):
-        return sum(_payload_token_estimate(item, string_estimates) for item in value)
-    if not isinstance(value, str) or len(value) < 1024:
-        string_estimates = None
-    if (
-        string_estimates is not None
-        and (estimate := string_estimates.get(id(value))) is not None
-    ):
-        return estimate[1]
-    try:
-        encoded = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
-    except TypeError:
-        return 0
-    tokens = _approximate_tokens(len(encoded.encode("utf-8")))
-    if string_estimates is not None:
-        string_estimates[id(value)] = (value, tokens)
+        if budget is not None and tokens > budget:
+            break
     return tokens
 
 
@@ -605,20 +624,60 @@ def request_context_window_error(
     context_window = model_registry.context_window(request.model)
     if context_window is None:
         return None
-    payload = (
+    return _context_window_error(
+        context_window, request, _context_payload(request), string_estimates
+    )
+
+
+async def async_request_context_window_error(
+    hass: HomeAssistant,
+    model_registry: GroqModelRegistry,
+    request: TextGenerationRequest,
+    *,
+    string_estimates: dict[int, tuple[str, int]] | None = None,
+) -> str | None:
+    """Validate ordinary requests inline and size dense payloads in the executor."""
+    context_window = model_registry.context_window(request.model)
+    if context_window is None:
+        return None
+    payload = _context_payload(request)
+    if not large_json_structure(payload):
+        return _context_window_error(context_window, request, payload, string_estimates)
+
+    # Executor work may finish after the caller is cancelled.
+    estimates = string_estimates.copy() if string_estimates is not None else None
+    error = await hass.async_add_executor_job(
+        _context_window_error, context_window, request, payload, estimates
+    )
+    if string_estimates is not None and estimates is not None:
+        string_estimates.update(estimates)
+    return error
+
+
+def _context_payload(request: TextGenerationRequest) -> dict[str, Any]:
+    return (
         build_structured_generation_payload(request)
         if isinstance(request, StructuredGenerationRequest)
         else build_text_generation_payload(request)
     )
-    prompt_estimate = _payload_token_estimate(payload, string_estimates)
+
+
+def _context_window_error(
+    context_window: int,
+    request: TextGenerationRequest,
+    payload: dict[str, Any],
+    string_estimates: dict[int, tuple[str, int]] | None,
+) -> str | None:
     requested_completion = max(_completion_token_requests(request), default=0)
-    estimated_total = prompt_estimate + requested_completion
-    if estimated_total <= context_window:
+    prompt_estimate = _payload_token_estimate(
+        payload, string_estimates, budget=context_window - requested_completion
+    )
+    if prompt_estimate + requested_completion <= context_window:
         return None
     return (
-        f"Groq model {request.model} has a {context_window:,} token context window; "
-        f"this request is estimated at {estimated_total:,} tokens including the "
-        "requested completion. Shorten the prompt, schema, or request body options, "
+        f"Groq model {request.model} has a {context_window:,} token context window. "
+        "The estimated tokens for this request and its requested completion exceed "
+        "that window. Shorten the prompt, schema, or request body options, "
         "or reduce max completion tokens."
     )
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from typing import Any
+from weakref import WeakValueDictionary
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -41,6 +42,7 @@ from .model_registry import GroqModelRegistry
 from .prompt_cache import GroqPromptCache
 from .rate_limit import GroqRateLimiter
 from .subentries import service_data_by_type
+from .tool_admission import ToolCallSlots
 from .types import GroqConfigEntry
 
 CONF_PROMPT_CACHE_SIZE = "prompt_cache_size"
@@ -49,6 +51,9 @@ CONF_PROMPT_CACHE_TTL = "prompt_cache_ttl"
 _LOGGER = logging.getLogger(__name__)
 _AUDIO_SPOOL_BUDGETS: HassKey[dict[str, AudioSpoolBudget]] = HassKey(
     "groq_audio_spool_budgets"
+)
+_TOOL_SLOTS: HassKey[WeakValueDictionary[str, ToolCallSlots]] = HassKey(
+    "groq_tool_slots"
 )
 
 
@@ -127,6 +132,9 @@ def build_runtime(hass: HomeAssistant, entry: GroqConfigEntry) -> GroqRuntimeDat
     # A runtime reload must leave existing directories charged until cleanup.
     budgets = hass.data.setdefault(_AUDIO_SPOOL_BUDGETS, {})
     audio_spool_budget = budgets.setdefault(entry.entry_id, AudioSpoolBudget())
+    # A retired client still holds its pool until its active tools finish.
+    tool_pools = hass.data.setdefault(_TOOL_SLOTS, WeakValueDictionary())
+    tool_slots = tool_pools.setdefault(entry.entry_id, ToolCallSlots())
     original_data, original_options = entry.data, entry.options
     original_subentries = getattr(entry, "subentries", None)
     original_service_data = tuple(
@@ -156,6 +164,7 @@ def build_runtime(hass: HomeAssistant, entry: GroqConfigEntry) -> GroqRuntimeDat
             base_url=base_url,
             rate_limiter=rate_limiter,
             audio_spool_budget=audio_spool_budget,
+            tool_slots=tool_slots,
             auth_failure_callback=lambda: _start_runtime_reauth(hass, entry),
             repair_context_is_current=repair_context_is_current,
         ),

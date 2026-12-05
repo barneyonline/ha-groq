@@ -13,6 +13,10 @@ class RequestFlight[T]:
     task: asyncio.Task[T]
     waiters: int = 0
 
+    async def async_wait_for_cleanup(self) -> None:
+        """Wait for an older flight to settle without joining or cancelling it."""
+        await asyncio.shield(asyncio.gather(self.task, return_exceptions=True))
+
     async def async_wait(self) -> T:
         """Cancel and drain the worker if the final caller leaves."""
         self.waiters += 1

@@ -6,6 +6,8 @@ from collections.abc import Mapping
 from typing import Any
 
 DOMAIN = "groq"
+MAX_CONCURRENT_TOOL_CALLS = 8
+NESTED_TOOL_SLOT_TIMEOUT = 5
 MAX_TOOL_CALLS_PER_ROUND = 64
 MAX_TOOL_ARGUMENT_CHARS = 2 * 1024 * 1024
 CONF_API_KEY = "api_key"
