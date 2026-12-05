@@ -514,7 +514,13 @@ def test_context_budget_skips_oversized_prompt_before_encoding(monkeypatch):
     assert "exceed that window" in error
 
 
-@pytest.mark.parametrize("value", ["é" * (4 * 1024**2), "\x01" * 500_000])
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("é" * (4 * 1024**2), id="non-ascii"),
+        pytest.param("\x01" * 500_000, id="control-characters"),
+    ],
+)
 def test_context_budget_skips_full_encoding_of_oversized_tuple_schema(
     monkeypatch, value
 ):
