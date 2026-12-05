@@ -4,11 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+## v2.4.1 - 2026-12-05
+
 ### 🔧 Improvements
 
-- Let matching text or vision cache misses share an in-flight Groq request.
-- Share eight Home Assistant tool slots across concurrent Assist and AI Task turns on each Groq account. Bound nested waits so queued scripts can finish under contention.
-- Reuse the system prompt index across chat turns and reject oversized requests without fully encoding their prompts or schemas.
+- Let matching text or vision cache misses share an in-flight Groq request. (#98)
+- Share eight Home Assistant tool slots across concurrent Assist and AI Task turns on each Groq account. Bound nested waits so queued scripts can finish under contention. (#98)
+- Reuse the system prompt index across chat turns and reject oversized requests without fully encoding their prompts or schemas. (#98)
+
+### 🔄 Other changes
+
+- Bump the integration manifest version to `2.4.1`.
 
 ## v2.4.0 - 2026-11-28
 
