@@ -16,7 +16,8 @@ from .test_transport_architecture import Response, Session
 
 
 @pytest.mark.parametrize(
-    ("locale", "label"), [("ro-RO", "Romanian"), ("hu-HU", "Hungarian")]
+    ("locale", "label"),
+    [("ro-RO", "Romanian"), ("hu-HU", "Hungarian"), ("pl-PL", "Polish")],
 )
 def test_stt_selector_and_action_parity(locale: str, label: str) -> None:
     """The setup form and action offer the same language options."""
@@ -39,6 +40,9 @@ def test_stt_selector_and_action_parity(locale: str, label: str) -> None:
         ("hu", "hu-HU"),
         ("hu-HU", "hu-HU"),
         ("hu_HU", "hu-HU"),
+        ("pl", "pl-PL"),
+        ("pl-PL", "pl-PL"),
+        ("pl_PL", "pl-PL"),
     ],
 )
 def test_stt_locale_defaults(locale: str, expected: str) -> None:
@@ -68,7 +72,9 @@ def test_existing_language_defaults_are_preserved():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model", ["whisper-large-v3", "whisper-large-v3-turbo"])
 @pytest.mark.parametrize("use_configured_language", [False, True])
-@pytest.mark.parametrize(("locale", "hint"), [("ro-RO", "ro"), ("hu-HU", "hu")])
+@pytest.mark.parametrize(
+    ("locale", "hint"), [("ro-RO", "ro"), ("hu-HU", "hu"), ("pl-PL", "pl")]
+)
 async def test_assist_language_and_request(
     model: str, use_configured_language: bool, locale: str, hint: str
 ) -> None:
