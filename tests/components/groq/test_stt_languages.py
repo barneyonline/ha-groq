@@ -1,10 +1,14 @@
 """Regression coverage for STT language configuration and Assist requests."""
 
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import yaml
-from homeassistant.components import stt
+from homeassistant.components import stt, websocket_api
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 
 from custom_components.groq.api import GroqApiClient
 from custom_components.groq.const import STT_LANGUAGE_OPTIONS, stt_language_default
@@ -12,6 +16,7 @@ from custom_components.groq.flow_schemas import speech_to_text_schema
 from custom_components.groq.stt import GroqSTTEntity
 
 from .test_foundation import DummyEntry, DummyHass
+from .test_stt_prompt import account as stt_account
 from .test_transport_architecture import Response, Session
 
 
@@ -67,6 +72,37 @@ def test_existing_language_defaults_are_preserved():
         ]
         == "fr-FR"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_polish_assist_discovers_groq(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Discover the Groq STT entity through Home Assistant for a Polish pipeline."""
+
+    monkeypatch.setattr(GroqApiClient, "async_list_models", AsyncMock(return_value=[]))
+    assert await async_setup_component(hass, "homeassistant", {})
+    entry = stt_account(hass, data={"language": "pl-PL"})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = er.async_get(hass).async_get_entity_id("stt", "groq", "speech_stt")
+    assert entity_id is not None
+    connection = Mock(spec=websocket_api.ActiveConnection)
+    stt.websocket_list_engines(
+        hass, connection, {"id": 1, "type": "stt/engine/list", "language": "pl"}
+    )
+    connection.send_message.assert_called_once()
+    result = connection.send_message.call_args.args[0]
+    assert result["success"]
+    assert {
+        "engine_id": entity_id,
+        "supported_languages": ["pl-PL"],
+    } in result[
+        "result"
+    ]["providers"]
 
 
 @pytest.mark.asyncio
