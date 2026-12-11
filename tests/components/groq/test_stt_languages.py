@@ -84,15 +84,18 @@ def test_existing_language_defaults_are_preserved():
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("enable_custom_integrations")
-async def test_polish_assist_discovers_groq(
+@pytest.mark.parametrize(("locale", "language"), [("pl-PL", "pl"), ("ca-ES", "ca")])
+async def test_assist_discovers_groq(
     hass: HomeAssistant,
     monkeypatch: pytest.MonkeyPatch,
+    locale: str,
+    language: str,
 ) -> None:
-    """Discover the Groq STT entity through Home Assistant for a Polish pipeline."""
+    """Assist discovers the matching Groq STT locale for the pipeline language."""
 
     monkeypatch.setattr(GroqApiClient, "async_list_models", AsyncMock(return_value=[]))
     assert await async_setup_component(hass, "homeassistant", {})
-    entry = stt_account(hass, data={"language": "pl-PL"})
+    entry = stt_account(hass, data={"language": locale})
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -100,45 +103,14 @@ async def test_polish_assist_discovers_groq(
     assert entity_id is not None
     connection = Mock(spec=websocket_api.ActiveConnection)
     stt.websocket_list_engines(
-        hass, connection, {"id": 1, "type": "stt/engine/list", "language": "pl"}
+        hass, connection, {"id": 1, "type": "stt/engine/list", "language": language}
     )
     connection.send_message.assert_called_once()
     result = connection.send_message.call_args.args[0]
     assert result["success"]
     assert {
         "engine_id": entity_id,
-        "supported_languages": ["pl-PL"],
-    } in result[
-        "result"
-    ]["providers"]
-
-
-@pytest.mark.asyncio
-@pytest.mark.usefixtures("enable_custom_integrations")
-async def test_catalan_assist_discovers_groq(
-    hass: HomeAssistant,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Discover the Groq STT entity through Home Assistant for a Catalan pipeline."""
-
-    monkeypatch.setattr(GroqApiClient, "async_list_models", AsyncMock(return_value=[]))
-    assert await async_setup_component(hass, "homeassistant", {})
-    entry = stt_account(hass, data={"language": "ca-ES"})
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-
-    entity_id = er.async_get(hass).async_get_entity_id("stt", "groq", "speech_stt")
-    assert entity_id is not None
-    connection = Mock(spec=websocket_api.ActiveConnection)
-    stt.websocket_list_engines(
-        hass, connection, {"id": 1, "type": "stt/engine/list", "language": "ca"}
-    )
-    connection.send_message.assert_called_once()
-    result = connection.send_message.call_args.args[0]
-    assert result["success"]
-    assert {
-        "engine_id": entity_id,
-        "supported_languages": ["ca-ES"],
+        "supported_languages": [locale],
     } in result[
         "result"
     ]["providers"]
