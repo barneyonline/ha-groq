@@ -134,10 +134,10 @@ Generation settings.
 
 ## Speech transcription and translation
 
-For Hungarian, Polish or Romanian Assist pipelines, select **Hungarian** (`hu-HU`),
-**Polish** (`pl-PL`) or **Romanian** (`ro-RO`) in the Groq Speech-to-Text service.
+For Catalan, Hungarian, Polish or Romanian Assist pipelines, select **Catalan** (`ca-ES`),
+**Hungarian** (`hu-HU`), **Polish** (`pl-PL`) or **Romanian** (`ro-RO`) in the Groq Speech-to-Text service.
 These languages are also available in `groq.transcribe_audio`. The integration
-sends `hu`, `pl` or `ro` to Groq.
+sends `ca`, `hu`, `pl` or `ro` to Groq.
 
 Use **Vocabulary and context** in the Speech-to-Text service for names and terms
 Whisper should spell correctly, for example

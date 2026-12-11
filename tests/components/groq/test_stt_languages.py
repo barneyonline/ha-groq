@@ -22,7 +22,12 @@ from .test_transport_architecture import Response, Session
 
 @pytest.mark.parametrize(
     ("locale", "label"),
-    [("ro-RO", "Romanian"), ("hu-HU", "Hungarian"), ("pl-PL", "Polish")],
+    [
+        ("ro-RO", "Romanian"),
+        ("hu-HU", "Hungarian"),
+        ("pl-PL", "Polish"),
+        ("ca-ES", "Catalan"),
+    ],
 )
 def test_stt_selector_and_action_parity(locale: str, label: str) -> None:
     """The setup form and action offer the same language options."""
@@ -48,6 +53,9 @@ def test_stt_selector_and_action_parity(locale: str, label: str) -> None:
         ("pl", "pl-PL"),
         ("pl-PL", "pl-PL"),
         ("pl_PL", "pl-PL"),
+        ("ca", "ca-ES"),
+        ("ca-ES", "ca-ES"),
+        ("ca_ES", "ca-ES"),
     ],
 )
 def test_stt_locale_defaults(locale: str, expected: str) -> None:
@@ -106,10 +114,42 @@ async def test_polish_assist_discovers_groq(
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_catalan_assist_discovers_groq(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Discover the Groq STT entity through Home Assistant for a Catalan pipeline."""
+
+    monkeypatch.setattr(GroqApiClient, "async_list_models", AsyncMock(return_value=[]))
+    assert await async_setup_component(hass, "homeassistant", {})
+    entry = stt_account(hass, data={"language": "ca-ES"})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = er.async_get(hass).async_get_entity_id("stt", "groq", "speech_stt")
+    assert entity_id is not None
+    connection = Mock(spec=websocket_api.ActiveConnection)
+    stt.websocket_list_engines(
+        hass, connection, {"id": 1, "type": "stt/engine/list", "language": "ca"}
+    )
+    connection.send_message.assert_called_once()
+    result = connection.send_message.call_args.args[0]
+    assert result["success"]
+    assert {
+        "engine_id": entity_id,
+        "supported_languages": ["ca-ES"],
+    } in result[
+        "result"
+    ]["providers"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("model", ["whisper-large-v3", "whisper-large-v3-turbo"])
 @pytest.mark.parametrize("use_configured_language", [False, True])
 @pytest.mark.parametrize(
-    ("locale", "hint"), [("ro-RO", "ro"), ("hu-HU", "hu"), ("pl-PL", "pl")]
+    ("locale", "hint"),
+    [("ro-RO", "ro"), ("hu-HU", "hu"), ("pl-PL", "pl"), ("ca-ES", "ca")],
 )
 async def test_assist_language_and_request(
     model: str, use_configured_language: bool, locale: str, hint: str
