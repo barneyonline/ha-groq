@@ -503,6 +503,8 @@ transcribe_audio:
               value: ko-KR
             - label: Chinese
               value: zh-CN
+            - label: Polish
+              value: pl-PL
     prompt:
       required: false
       advanced: true

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### ✨ New features
+
+- Add Polish (`pl-PL`) to Speech-to-Text configuration and action language options so Groq can be selected in Polish Assist pipelines. Preserve Polish locale defaults and send the `pl` language hint to Groq.
+
 ## v2.4.1 - 2026-12-05
 
 ### 🔧 Improvements
