@@ -2,40 +2,44 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## v2.5.0 - 2026-12-12
 
-### 🐛 Bug fixes
+### 🚧 Breaking changes
 
-- Reject incomplete or malformed batches before Assist or AI Task runs any Home Assistant tools. Preserve multiple text and object values and custom choices in structured AI Tasks.
-- Accept Home Assistant media picker selections in image analysis, OCR, transcription and translation. Resolve service IDs before names and reject ambiguous names.
-- Apply saved multiline stop sequences consistently, report invalid response formats during validation and let users reset saved generation options.
-- Honor local caching on supported discovered text models and let Image Recognition services opt in independently. Keep speech-only model capabilities out of chat suggestions.
-- Restore usage sensors and action choices for services with missing legacy identifiers while retaining existing Assist and AI Task entity IDs.
-- Preserve MULAW playback speed, validate OGG sample rates and allow saved sample rates to be reset. Reject empty speech responses before caching them.
-
-### Compatibility changes
-
-- Require Home Assistant 2026.12.0 or newer. Upgrade Home Assistant before updating Groq.
-- Prefer Qwen 3.8 27B for vision and remove retired models from new public suggestions. Existing services keep their model. Review Repairs for unavailable selections, including Compound, and choose a replacement. Browser search requires GPT-OSS 20B or 120B.
-- Count current and historical images together. Qwen 3.8 accepts three and Muse Spark Open accepts five. Encoded image requests must fit in 20 MB.
-- Match Orpheus Assist languages and voices to the selected model. Apply vocal directions only to English. Convert unexpected WAV responses with ffmpeg before playback.
-- Limit direct transcription and translation uploads to 25 MB, including WAV headers.
-
-### 🔧 Improvements
-
-- Limit each account to two concurrent FFmpeg processes and 32 waiting jobs. Additional jobs fail while the queue is full.
-- Reduce memory use for cached inline images and skip repeated validation of duplicate citations.
-- Skip complete models during detail refresh and stop starting requests when authentication fails.
-- Validate strict schema compatibility before sending requests and support best-effort AI Task output where needed.
-- Distinguish model terms, permissions and retirement in Repairs. Report input and output token throttling in diagnostics when Groq identifies the limit.
+- Require Home Assistant 2026.12.0 or newer. Upgrade Home Assistant before updating Groq. (#106)
+- Prefer Qwen 3.8 27B for vision and remove retired models from new public suggestions. Existing services keep their model. Review Repairs for unavailable selections, including Compound, and choose a replacement. Browser search requires GPT-OSS 20B or 120B. (#105)
+- Count current and historical images together. Qwen 3.8 accepts three and Muse Spark Open accepts five. Encoded image requests must fit in 20 MB. (#105)
+- Match Orpheus Assist languages and voices to the selected model. Apply vocal directions only to English. Convert unexpected WAV responses with ffmpeg before playback. (#105)
+- Limit direct transcription and translation uploads to 25 MB, including WAV headers. (#105)
 
 ### ✨ New features
 
-- Use Qwen 3.8 with images and Home Assistant tools in Assist. Request validated structured results from `groq.analyze_image` with an optional JSON schema.
-- Transcribe recordings up to 64 MiB and 30 minutes with the optional `long_recording` setting and local ffmpeg.
-- Add Catalan (`ca-ES`) to Speech-to-Text configuration and action language options so Groq can be selected in Catalan Assist pipelines. Preserve Catalan locale defaults and send the `ca` language hint to Groq.
-- Expand Speech-to-Text to 44 languages and 66 locale choices in Assist, setup and `groq.transcribe_audio`. New services match regional settings such as Australian English and Brazilian Portuguese. Existing services keep their selected language.
-- Localise speech recognition fields and transcription controls in 28 additional locale files, with English fallback elsewhere. Translate the transcription action in 19 existing locales and show native language names alongside English.
+- Use Qwen 3.8 with images and Home Assistant tools in Assist. Request validated structured results from `groq.analyze_image` with an optional JSON schema. (#105)
+- Transcribe recordings up to 64 MiB and 30 minutes with the optional `long_recording` setting and local ffmpeg. (#105)
+- Add Catalan (`ca-ES`) to Speech-to-Text configuration and action language options so Groq can be selected in Catalan Assist pipelines. Preserve Catalan locale defaults and send the `ca` language hint to Groq. (#102)
+- Expand Speech-to-Text to 44 languages and 66 locale choices in Assist, setup and `groq.transcribe_audio`. New services match regional settings such as Australian English and Brazilian Portuguese. Existing services keep their selected language. (#103)
+- Localise speech recognition fields and transcription controls in 28 additional locale files, with English fallback elsewhere. Translate the transcription action in 19 existing locales and show native language names alongside English. (#103)
+
+### 🔧 Improvements
+
+- Limit each account to two concurrent FFmpeg processes and 32 waiting jobs. Additional jobs fail while the queue is full. (#104)
+- Reduce memory use for cached inline images and skip repeated validation of duplicate citations. (#104)
+- Skip complete models during detail refresh and stop starting requests when authentication fails. (#104)
+- Validate strict schema compatibility before sending requests and support best-effort AI Task output where needed. (#105)
+- Distinguish model terms, permissions and retirement in Repairs. Report input and output token throttling in diagnostics when Groq identifies the limit. (#105)
+
+### 🐛 Bug fixes
+
+- Reject incomplete or malformed batches before Assist or AI Task runs any Home Assistant tools. Preserve multiple text and object values and custom choices in structured AI Tasks. (#107)
+- Accept Home Assistant media picker selections in image analysis, OCR, transcription and translation. Resolve service IDs before names and reject ambiguous names. (#107)
+- Apply saved multiline stop sequences consistently, report invalid response formats during validation and let users reset saved generation options. (#107)
+- Honor local caching on supported discovered text models and let Image Recognition services opt in independently. Keep speech-only model capabilities out of chat suggestions. (#107)
+- Restore usage sensors and action choices for services with missing legacy identifiers while retaining existing Assist and AI Task entity IDs. (#107)
+- Preserve MULAW playback speed, validate OGG sample rates and allow saved sample rates to be reset. Reject empty speech responses before caching them. (#107)
+
+### 🔄 Other changes
+
+- Bump the integration manifest version to `2.5.0`.
 
 ## v2.4.2 - 2026-12-11
 
