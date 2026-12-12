@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### 🐛 Bug fixes
+
+- Reject incomplete or malformed batches before Assist or AI Task runs any Home Assistant tools. Preserve multiple text and object values and custom choices in structured AI Tasks.
+- Accept Home Assistant media picker selections in image analysis, OCR, transcription and translation. Resolve service IDs before names and reject ambiguous names.
+- Apply saved multiline stop sequences consistently, report invalid response formats during validation and let users reset saved generation options.
+- Honor local caching on supported discovered text models and let Image Recognition services opt in independently. Keep speech-only model capabilities out of chat suggestions.
+- Restore usage sensors and action choices for services with missing legacy identifiers while retaining existing Assist and AI Task entity IDs.
+- Preserve MULAW playback speed, validate OGG sample rates and allow saved sample rates to be reset. Reject empty speech responses before caching them.
+
 ### Compatibility changes
 
 - Prefer Qwen 3.8 27B for vision and remove retired models from new public suggestions. Existing services keep their model. Review Repairs for unavailable selections, including Compound, and choose a replacement. Browser search requires GPT-OSS 20B or 120B.

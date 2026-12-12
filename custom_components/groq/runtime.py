@@ -20,15 +20,13 @@ from .const import (
     CONF_CACHE_SIZE,
     CONF_ENABLED_FEATURES,
     CONF_INCLUDE_REASONING,
-    CONF_MODEL,
-    CONF_PROMPT_CACHING,
     CONF_REASONING_EFFORT,
     CONF_REASONING_FORMAT,
     CONF_STRUCTURED_OUTPUTS,
     CONF_URL,
     DEFAULT_CACHE_SIZE,
+    FEATURE_IMAGE_RECOGNITION,
     FEATURE_TEXT_GENERATION,
-    PROMPT_CACHING_MODELS,
     entry_value,
     enabled_features_from_entry,
 )
@@ -41,7 +39,12 @@ from .feature_registry import (
 from .model_registry import GroqModelRegistry
 from .prompt_cache import GroqPromptCache
 from .rate_limit import GroqRateLimiter
-from .subentries import service_data_by_type
+from .subentries import (
+    legacy_tts_active,
+    legacy_tts_unique_id,
+    service_data_by_type,
+)
+from .text_generation import service_model, service_prompt_caching
 from .tool_admission import ToolCallSlots
 from .types import GroqConfigEntry
 
@@ -74,6 +77,13 @@ class GroqRuntimeData:
     rate_limiter: GroqRateLimiter
     prompt_cache: GroqPromptCache
     services_by_type: dict[str, tuple[dict[str, Any], ...]]
+    legacy_tts_id: str | None
+
+    def supports_ai_task(self, entry: GroqConfigEntry, service: dict[str, Any]) -> bool:
+        """Use the same model eligibility for reservations and registration."""
+        return self.model_registry.supports(
+            service_model(entry, service), GroqFeature.TEXT_GENERATION
+        )
 
 
 def build_runtime(hass: HomeAssistant, entry: GroqConfigEntry) -> GroqRuntimeData:
@@ -110,17 +120,18 @@ def build_runtime(hass: HomeAssistant, entry: GroqConfigEntry) -> GroqRuntimeDat
             enabled_features.add(GroqFeature(service_type))
         except ValueError:
             continue
+        # Discovery runs after runtime construction. Use the saved opt-in
+        # here and check the current model when handling each action.
+        if service_type in (FEATURE_TEXT_GENERATION, FEATURE_IMAGE_RECOGNITION) and any(
+            service_prompt_caching(entry, data) for data in services
+        ):
+            enabled_features.add(GroqFeature.PROMPT_CACHING)
         if service_type == FEATURE_TEXT_GENERATION:
             # Text generation sub-options become runtime features only when a
             # configured service actually enables them.
             for data in services:
                 if data.get(CONF_STRUCTURED_OUTPUTS):
                     enabled_features.add(GroqFeature.STRUCTURED_OUTPUTS)
-                if (
-                    data.get(CONF_PROMPT_CACHING)
-                    and data.get(CONF_MODEL) in PROMPT_CACHING_MODELS
-                ):
-                    enabled_features.add(GroqFeature.PROMPT_CACHING)
                 if (
                     data.get(CONF_REASONING_EFFORT)
                     or data.get(CONF_REASONING_FORMAT)
@@ -173,6 +184,7 @@ def build_runtime(hass: HomeAssistant, entry: GroqConfigEntry) -> GroqRuntimeDat
         rate_limiter=rate_limiter,
         prompt_cache=GroqPromptCache(max_size=cache_size, default_ttl=cache_ttl),
         services_by_type=services_by_type,
+        legacy_tts_id=legacy_tts_unique_id(entry) if legacy_tts_active(entry) else None,
     )
 
 

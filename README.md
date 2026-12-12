@@ -126,7 +126,11 @@ their dismissals when you re-enable the account.
 
 Groq is a cloud service. Models and request options vary by account and can change. Long TTS uses additional CPU and API quota. Each account runs up to two FFmpeg processes at a time. Up to 32 more audio jobs can wait for a slot. Further jobs fail while the queue is full. Local media and audio actions retain administrator and allowed-path restrictions.
 
-Actions require a loaded Groq account. Text requests already sent to Groq can still return their results after unload, while the retired account's local usage and response cache stay cleared.
+Actions require a loaded Groq account. Choose a service from the dropdown to save its stable ID. If two services share a name, a name-based automation must use an unambiguous ID. The media picker and YAML media-source IDs both work for image and recorded audio actions.
+
+Reconfigure a service to [reset text generation and speech options](docs/user-guide.md#configuration). Image Recognition has its own **Local response cache** switch. OGG supports 8000, 16000, 24000 and 48000 Hz. Home Assistant receives MULAW audio in a WAV container to preserve playback speed.
+
+Text requests already sent to Groq can still return their results after unload, while the retired account's local usage and response cache stay cleared.
 
 TTS free-tier protection conservatively counts each attempted HTTP request, including retries after network failures before a response starts. Cached speech adds no local usage, and identical requests sharing one synthesis count once per HTTP attempt.
 

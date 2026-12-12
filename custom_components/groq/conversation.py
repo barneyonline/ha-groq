@@ -27,14 +27,13 @@ from .chat import (
     prepare_tool_round,
     async_tool_calls_for_completion,
 )
-from .const import CONF_SUBENTRY_ID, DOMAIN
-from .entity import service_device_info
+from .const import FEATURE_TEXT_GENERATION, CONF_SUBENTRY_ID, DOMAIN
+from .entity import service_device_info, service_entity_unique_id
 from .errors import GroqResponseError, translated_error
 from .model_registry import GroqCapability, GroqModelRegistry
 from .runtime import async_get_runtime
 from .text_generation import (
-    compound_builtin_tools_error_message,
-    request_body_options_error_message,
+    validate_generation_options,
     async_request_context_window_error,
     service_generation_options,
     service_model,
@@ -43,7 +42,6 @@ from .text_generation import (
     service_stream,
     service_system_prompt,
     service_unique_id,
-    text_generation_service_data,
 )
 from .tool_tasks import async_add_tool_batch, async_record_chat_completion
 from .types import GroqConfigEntry
@@ -75,7 +73,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up Groq Assist conversation entities from text generation services."""
     runtime = await async_get_runtime(hass, config_entry)
-    for service_data in text_generation_service_data(config_entry):
+    for service_data in runtime.services_by_type.get(FEATURE_TEXT_GENERATION, ()):
         async_add_entities(
             [
                 GroqConversationEntity(
@@ -113,7 +111,9 @@ class GroqConversationEntity(ConversationEntity):
         self._client = client
         self._model_registry = model_registry or GroqModelRegistry()
         self._service_name = service_name(config_entry, service_data)
-        self._attr_unique_id = f"{service_unique_id(config_entry, service_data)}_assist"
+        self._attr_unique_id = service_entity_unique_id(
+            service_unique_id(config_entry, service_data), "conversation"
+        )
         if _selected_llm_api(config_entry, service_data):
             self._attr_supported_features = (
                 conversation.ConversationEntityFeature.CONTROL
@@ -172,18 +172,7 @@ class GroqConversationEntity(ConversationEntity):
                 history_cache,
             )
             request, final_tool_round = prepare_tool_round(request, iteration)
-            if error := request_body_options_error_message(
-                self._model_registry,
-                request.model,
-                request.extra_body,
-            ):
-                raise translated_error(error, "invalid_request_options")
-            if error := compound_builtin_tools_error_message(
-                self._model_registry,
-                request.model,
-                request.compound_builtin_tools,
-            ):
-                raise translated_error(error, "invalid_request_options")
+            validate_generation_options(self._model_registry, request)
             if error := await async_request_context_window_error(
                 self.hass,
                 self._model_registry,

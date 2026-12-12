@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import shutil
 import uuid
+from collections.abc import Mapping
 from typing import Any, cast
 
 import aiohttp
@@ -32,19 +33,20 @@ from .const import (
     CONF_API_KEY,
     CONF_ENABLE_LONG_TTS,
     CONF_ENABLED_FEATURES,
-    CONF_INCLUDE_REASONING,
+    CONF_PROMPT_CACHING,
     CONF_MODEL,
     CONF_NAME,
     CONF_NORMALIZE_AUDIO,
     CONF_PROMPT,
     CONF_REQUEST_BODY_OPTIONS,
+    CONF_RESET_OPTIONS,
+    CONF_RESET_TEMPERATURE,
     CONF_RESPONSE_FORMAT,
     CONF_SAMPLE_RATE,
-    CONF_SCHEMA,
-    CONF_SCHEMA_NAME,
     CONF_SERVICE_TYPE,
     CONF_SPEED,
-    CONF_STRICT,
+    CONF_STOP,
+    CONF_TEMPERATURE,
     CONF_VOCAL_DIRECTIONS,
     CONF_VOICE,
     DEFAULT_MODEL,
@@ -55,20 +57,26 @@ from .const import (
     FEATURE_TEXT_GENERATION,
     FEATURE_TEXT_TO_SPEECH,
     MAX_STT_PROMPT_LENGTH,
+    RESETTABLE_ADVANCED_TEXT_OPTIONS,
+    RESETTABLE_SERVICE_OPTIONS,
     RESPONSE_FORMATS,
     SETUP_FEATURES,
-    TTS_SAMPLE_RATES,
+    TTS_RESET_FIELDS,
     UNIQUE_ID,
     stt_language_default,
+    tts_sample_rates,
     voice_options_for_model,
 )
 from .errors import GroqApiError, GroqResponseError
 from .feature_registry import GroqFeature
 from .flow_schemas import (
+    _sample_rate_default,
     api_key_selector,
     clean_service_input,
     entry_defaults,
     image_recognition_schema,
+    reset_control,
+    resettable_fields,
     sanitize_text_generation_service_data,
     saved_model_capabilities,
     service_type_schema,
@@ -86,6 +94,8 @@ from .model_registry import (
     GroqModel,
     GroqModelRegistry,
 )
+from .subentries import has_legacy_tts_config, legacy_tts_active
+from .text_generation import service_prompt_caching, without_overridden_options
 from .types import GroqConfigEntry
 from .vocal_directions import (
     supports_vocal_directions,
@@ -110,8 +120,11 @@ def _new_account_unique_id() -> str:
     return f"groq_{generate_entry_id()}"
 
 
-def _entry_unique_id(entry: GroqConfigEntry) -> str:
-    """Return an existing entry unique id, falling back to a new account id."""
+def _entry_unique_id(entry: GroqConfigEntry) -> str | None:
+    """Keep flat TTS entity identity stable through account edits and reauth."""
+    if has_legacy_tts_config(entry):
+        # Generating an ID here would replace the legacy URL/model identity.
+        return entry.unique_id
     data = getattr(entry, "data", {}) or {}
     return (
         getattr(entry, "unique_id", None)
@@ -449,6 +462,16 @@ class GroqOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        current_entry = self._current_entry()
+        flat_tts = legacy_tts_active(current_entry)
+        reset_fields = {}
+        if flat_tts:
+            saved = resettable_fields({**current_entry.data, **current_entry.options})
+            reset_fields = {
+                control: key
+                for control, key in TTS_RESET_FIELDS.items()
+                if key in saved
+            }
         errors: dict[str, str] = {}
         if user_input is not None:
             user_input = dict(user_input)
@@ -460,7 +483,6 @@ class GroqOptionsFlow(OptionsFlow):
                     user_input[CONF_API_KEY],
                 )
                 errors.update(_api_key_validation_errors(validation_error))
-                current_entry = self._current_entry()
                 current_entry_id = current_entry.entry_id
                 if not errors and (
                     duplicate_error := _api_key_duplicate_error(
@@ -471,12 +493,15 @@ class GroqOptionsFlow(OptionsFlow):
                 ):
                     errors["base"] = duplicate_error
             if not errors:
-                current_entry = self._current_entry()
                 new_data = dict(current_entry.data)
                 new_options = dict(current_entry.options)
                 if user_input.get(CONF_API_KEY):
                     new_data[CONF_API_KEY] = user_input[CONF_API_KEY]
                     new_options.pop(CONF_API_KEY, None)
+                for control, key in reset_fields.items():
+                    if user_input.get(control):
+                        new_options.pop(key, None)
+                        new_data.pop(key, None)
                 self.hass.config_entries.async_update_entry(
                     current_entry,
                     data=new_data,
@@ -487,13 +512,14 @@ class GroqOptionsFlow(OptionsFlow):
                     await self.hass.config_entries.async_reload(current_entry.entry_id)
                 user_input = new_options
                 return self.async_create_entry(title="", data=user_input)
-        options_schema = probatio.Schema(
-            {
-                probatio.Optional(
-                    CONF_API_KEY,
-                ): api_key_selector(),
-            }
-        )
+        fields = {probatio.Optional(CONF_API_KEY): api_key_selector()}
+        for control in reset_fields:
+            fields.update(
+                reset_control(
+                    control, True, selected=bool(user_input and user_input.get(control))
+                )
+            )
+        options_schema = probatio.Schema(fields)
         return self.async_show_form(
             step_id="init",
             data_schema=options_schema,
@@ -508,6 +534,7 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
         """Initialize the service subentry flow."""
         self._service_type: str | None = None
         self._pending_service_data: dict[str, Any] = {}
+        self._reset_fields: set[str] = set()
         self._tts_model_context: str | None = None
         self._model_registry_cache: dict[str, GroqModelRegistry] = {}
 
@@ -580,16 +607,99 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
             return self._configured_service_type
         raise ValueError("Unsupported Groq service subentry type")
 
-    def _account_api_key(self) -> str | None:
-        """Return the account API key for model discovery."""
+    def _account_entry(self) -> GroqConfigEntry | None:
+        """Return the parent account when available for this flow."""
         try:
-            entry = self._get_entry()
+            return cast(GroqConfigEntry, self._get_entry())
         except (AttributeError, TypeError):
             return None
+
+    def _account_api_key(self) -> str | None:
+        """Return the account API key for model discovery."""
+        entry = self._account_entry()
         data = getattr(entry, "data", {}) or {}
         options = getattr(entry, "options", {}) or {}
         api_key = options.get(CONF_API_KEY) or data.get(CONF_API_KEY)
         return api_key if isinstance(api_key, str) else None
+
+    def _account_defaults(self) -> dict[str, Any]:
+        """Read effective legacy defaults for the service being edited."""
+        entry = self._account_entry()
+        return {**getattr(entry, "data", {}), **getattr(entry, "options", {})}
+
+    def _inherited_defaults(
+        self, values: Mapping[str, Any], saved: Mapping[str, Any]
+    ) -> tuple[frozenset[str], bool]:
+        """Return effective reset targets and whether a service masks an account body."""
+        defaults = self._account_defaults()
+        masked = False
+        if CONF_REQUEST_BODY_OPTIONS in values or CONF_REQUEST_BODY_OPTIONS in saved:
+            masked = bool(defaults.pop(CONF_REQUEST_BODY_OPTIONS, None))
+        return resettable_fields(defaults), masked
+
+    def _inherited_fields(self, values: dict[str, Any]) -> frozenset[str]:
+        """Expose active account settings for reset without persisting them."""
+        saved = self._existing_service_data()
+        inherited, _ = self._inherited_defaults(values, saved)
+        if not self._is_reconfigure:
+            # A new speech service can inherit an incompatible account rate.
+            return inherited.intersection({CONF_SAMPLE_RATE}).difference(
+                self._reset_fields
+            )
+        # A rejected rate is dropped on retry. Show the account rate reset
+        # unless a previous explicit null still suppresses inheritance.
+        if saved.get(CONF_SAMPLE_RATE) is not None:
+            saved.pop(CONF_SAMPLE_RATE)
+        return inherited.difference(self._reset_fields, values, saved)
+
+    def _apply_resets(
+        self, values: dict[str, Any], controls: Mapping[str, str]
+    ) -> None:
+        """Keep selected resets through form retries without saving the controls."""
+        for control, key in controls.items():
+            if values.pop(control, False):
+                self._reset_fields.add(key)
+                values.pop(key, None)
+
+    @staticmethod
+    def _clear_text_fields(values: dict[str, Any], reset: set[str]) -> None:
+        """Clear both dedicated and raw request values for the selected options."""
+        for key in reset:
+            values.pop(key, None)
+        if reset and isinstance(body := values.get(CONF_REQUEST_BODY_OPTIONS), dict):
+            values[CONF_REQUEST_BODY_OPTIONS] = without_overridden_options(body, reset)
+
+    def _text_basic_schema(
+        self, values: dict[str, Any], models: list[str], registry: GroqModelRegistry
+    ) -> probatio.Schema:
+        """Retain automatic temperature across retries and unrelated edits."""
+        return text_generation_basic_schema(
+            values,
+            models,
+            registry,
+            llm_api_options=_llm_api_select_options(self.hass),
+            reconfigure=self._is_reconfigure,
+            inherited_options=self._inherited_fields(values),
+        )
+
+    def _with_cache_preference(self, values: dict[str, Any]) -> dict[str, Any]:
+        """Show the inherited cache setting without overriding a service choice."""
+        if self._is_reconfigure and CONF_PROMPT_CACHING not in values:
+            return {
+                **values,
+                CONF_PROMPT_CACHING: service_prompt_caching(self._get_entry(), values),
+            }
+        return values
+
+    def _text_options_schema(
+        self, values: dict[str, Any], registry: GroqModelRegistry
+    ) -> probatio.Schema:
+        """Use the effective cache preference for existing text services."""
+        return text_generation_advanced_schema(
+            self._with_cache_preference(values),
+            registry,
+            inherited_options=self._inherited_fields(values),
+        )
 
     async def _model_registry(
         self,
@@ -656,17 +766,17 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
             return self.async_abort(reason="model_unavailable")
         if user_input is not None:
             configure_advanced = bool(user_input.pop(CONF_ADVANCED_OPTIONS, False))
+            self._apply_resets(user_input, {CONF_RESET_TEMPERATURE: CONF_TEMPERATURE})
             submitted = dict(user_input)
             user_input = clean_service_input(user_input)
             errors = validate_text_generation_input(user_input, model_registry)
             if errors:
                 return self.async_show_form(
                     step_id=FEATURE_TEXT_GENERATION,
-                    data_schema=text_generation_basic_schema(
+                    data_schema=self._text_basic_schema(
                         user_input,
                         model_options,
                         model_registry,
-                        llm_api_options=_llm_api_select_options(self.hass),
                     ),
                     errors=errors,
                     description_placeholders={
@@ -676,9 +786,9 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                         )
                     },
                 )
-            user_input = clean_service_input(
-                {**self._existing_service_data(), **submitted}
-            )
+            existing = self._existing_service_data()
+            self._clear_text_fields(existing, self._reset_fields)
+            user_input = clean_service_input({**existing, **submitted})
             if configure_advanced:
                 # The advanced step edits the same service object; merge with
                 # existing data so reconfigure flows keep hidden secrets and
@@ -690,7 +800,7 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                 )
                 return self.async_show_form(
                     step_id="text_generation_advanced",
-                    data_schema=text_generation_advanced_schema(
+                    data_schema=self._text_options_schema(
                         self._pending_service_data,
                         model_registry,
                     ),
@@ -707,7 +817,7 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                     self._pending_service_data = user_input
                     return self.async_show_form(
                         step_id="text_generation_advanced",
-                        data_schema=text_generation_advanced_schema(
+                        data_schema=self._text_options_schema(
                             user_input, model_registry
                         ),
                         errors=errors,
@@ -715,11 +825,10 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                 if errors:
                     return self.async_show_form(
                         step_id=FEATURE_TEXT_GENERATION,
-                        data_schema=text_generation_basic_schema(
+                        data_schema=self._text_basic_schema(
                             user_input,
                             model_options,
                             model_registry,
-                            llm_api_options=_llm_api_select_options(self.hass),
                         ),
                         errors={
                             "base" if field != CONF_NAME else field: reason
@@ -731,11 +840,10 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
         existing = self._existing_service_data()
         return self.async_show_form(
             step_id=FEATURE_TEXT_GENERATION,
-            data_schema=text_generation_basic_schema(
+            data_schema=self._text_basic_schema(
                 existing,
                 model_options,
                 model_registry,
-                llm_api_options=_llm_api_select_options(self.hass),
             ),
             description_placeholders={
                 "model_capabilities": text_generation_model_capability_summary(
@@ -756,27 +864,27 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                 **self._pending_service_data,
                 **user_input,
             }
+            reset = set(RESETTABLE_ADVANCED_TEXT_OPTIONS).intersection(
+                service_data.pop(CONF_RESET_OPTIONS, ())
+            )
+            if user_input.get(CONF_STOP) == "":
+                reset.add(CONF_STOP)
+            self._reset_fields.update(reset)
+            self._clear_text_fields(service_data, reset)
             service_data = clean_service_input(service_data)
             model_registry = await self._model_registry()
             errors = validate_text_generation_input(service_data, model_registry)
             if errors:
-                # A retry can hide these fields. Retain edits, including an
-                # explicitly cleared schema, before HA omits them next time.
-                for key in (
-                    CONF_SCHEMA_NAME,
-                    CONF_SCHEMA,
-                    CONF_STRICT,
-                    CONF_INCLUDE_REASONING,
-                ):
-                    if key in user_input:
-                        self._pending_service_data[key] = user_input[key]
+                # Preserve edits and explicit resets when HA omits a field
+                # on retry, including controls that have become hidden.
+                self._pending_service_data = service_data
                 advanced_errors = {
                     "base" if field == CONF_MODEL else field: reason
                     for field, reason in errors.items()
                 }
                 return self.async_show_form(
                     step_id="text_generation_advanced",
-                    data_schema=text_generation_advanced_schema(
+                    data_schema=self._text_options_schema(
                         service_data,
                         model_registry,
                     ),
@@ -788,7 +896,7 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
         model_registry = await self._model_registry()
         return self.async_show_form(
             step_id="text_generation_advanced",
-            data_schema=text_generation_advanced_schema(
+            data_schema=self._text_options_schema(
                 self._pending_service_data,
                 model_registry,
             ),
@@ -843,6 +951,8 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                 voice_options,
                 ffmpeg_available=ffmpeg_available,
                 clear_voice=clear_voice,
+                reconfigure=self._is_reconfigure,
+                inherited_options=self._inherited_fields(values),
             ),
             errors=errors or {},
         )
@@ -870,6 +980,7 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
         selected_model = (user_input or {}).get(CONF_MODEL) or baseline_model
         voice_options = voice_options_for_model(selected_model)
         if user_input is not None:
+            self._apply_resets(user_input, TTS_RESET_FIELDS)
             if not supports_vocal_directions(selected_model):
                 user_input[CONF_VOCAL_DIRECTIONS] = ""
             user_input.setdefault(CONF_VOCAL_DIRECTIONS, "")
@@ -895,14 +1006,29 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                     ffmpeg_available=ffmpeg_available,
                     errors={CONF_RESPONSE_FORMAT: "invalid_response_format"},
                 )
-            if user_input.get(CONF_SAMPLE_RATE) not in (None, *TTS_SAMPLE_RATES):
+            output_format = user_input.get(CONF_RESPONSE_FORMAT)
+            rates = tts_sample_rates(output_format)
+            rate = user_input.get(CONF_SAMPLE_RATE)
+            if (
+                rate is None
+                and output_format == "ogg"
+                and CONF_SAMPLE_RATE in self._inherited_fields(user_input)
+            ):
+                rate = _sample_rate_default(self._account_defaults())
+            if rate not in (None, *rates):
                 user_input.pop(CONF_SAMPLE_RATE, None)
                 return self._show_tts_form(
                     user_input,
                     model_options,
                     voice_options,
                     ffmpeg_available=ffmpeg_available,
-                    errors={CONF_SAMPLE_RATE: "invalid_sample_rate"},
+                    errors={
+                        CONF_SAMPLE_RATE: (
+                            "invalid_ogg_sample_rate"
+                            if output_format == "ogg"
+                            else "invalid_sample_rate"
+                        )
+                    },
                 )
             speed = user_input.get(CONF_SPEED)
             try:
@@ -980,12 +1106,10 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
             user_input = clean_service_input(user_input)
             return self._create_service_entry(FEATURE_IMAGE_RECOGNITION, user_input)
 
+        existing = self._with_cache_preference(self._existing_service_data())
         return self.async_show_form(
             step_id=FEATURE_IMAGE_RECOGNITION,
-            data_schema=image_recognition_schema(
-                self._existing_service_data(),
-                model_options,
-            ),
+            data_schema=image_recognition_schema(existing, model_options),
         )
 
     def _create_service_entry(
@@ -995,10 +1119,28 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
         data = dict(user_input)
         data[CONF_SERVICE_TYPE] = service_type
         title = data.get(CONF_NAME) or FEATURE_LABELS[service_type]
-        if self._is_reconfigure:
+        subentry = self._get_reconfigure_subentry() if self._is_reconfigure else None
+        inherited, masked_body = self._inherited_defaults(
+            data, subentry.data if subentry else {}
+        )
+        # Reset controls may also appear on retries during initial setup.
+        for key in self._reset_fields & inherited:
+            data.setdefault(key, None)
+        if subentry is not None:
+            # Retain historical action and repair aliases hidden from the form.
+            if UNIQUE_ID in subentry.data:
+                data[UNIQUE_ID] = subentry.data[UNIQUE_ID]
+            # Missing settings inherit older account defaults. An explicit
+            # null suppresses that fallback, including on subsequent edits.
+            for key in RESETTABLE_SERVICE_OPTIONS:
+                if key in subentry.data and subentry.data[key] is None:
+                    data.setdefault(key, None)
+            if service_type == FEATURE_TEXT_GENERATION and masked_body:
+                # An empty service body still masks the entire account body.
+                data.setdefault(CONF_REQUEST_BODY_OPTIONS, {})
             return self.async_update_and_abort(
                 self._get_entry(),
-                self._get_reconfigure_subentry(),
+                subentry,
                 title=title,
                 data=data,
             )

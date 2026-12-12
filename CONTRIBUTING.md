@@ -225,6 +225,7 @@ The `ha-runtime` service is for manual verification only. Keep automated checks 
 - Add or update tests in `tests/components/groq/` for new functionality or bug fixes.
 - Add or update tests in `tests/scripts/` for repository maintenance scripts.
 - Mock Groq network calls, camera captures and subprocesses. For integration behavior, exercise real HA config entries, flow managers, registries, service dispatch and ChatLog instead of mocking those boundaries.
+- Run the additional real playback and encoder checks explicitly with `scripts/test env GROQ_TEST_CODECS=1 python -m pytest tests/components/groq/test_media_contracts.py -q`.
 - Keep pytest fast and deterministic. Do not require a real Groq API key for automated tests.
 - For touched Python modules, run focused tests first, then the full suite when practical.
 

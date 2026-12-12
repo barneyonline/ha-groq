@@ -23,7 +23,6 @@ from .const import (
     FEATURE_TEXT_GENERATION,
     FEATURE_TEXT_TO_SPEECH,
     UNIQUE_ID,
-    enabled_features_from_entry,
     entry_value,
 )
 from .feature_registry import GroqFeature
@@ -31,7 +30,7 @@ from .model_registry import GroqModelRegistry
 from .subentries import (
     has_legacy_tts_config,
     service_data_by_type,
-    service_data_for_type,
+    legacy_tts_active,
 )
 from .types import GroqConfigEntry
 
@@ -111,7 +110,7 @@ def _services_by_identifier(
 ) -> dict[str | None, list[dict[str, Any]]]:
     """Index configured services by subentry ID and any stored legacy ID."""
     services: dict[str | None, list[dict[str, Any]]] = {}
-    for group in service_data_by_type(entry).values():
+    for group in service_data_by_type(entry, preserve_legacy_ids=True).values():
         for service in group:
             for identifier in _service_identifiers(entry, service):
                 services.setdefault(identifier, []).append(service)
@@ -725,12 +724,7 @@ def _issue_service_matches(
         feature=feature if isinstance(feature, str) else None,
     )
     if key.issue_type == ISSUE_FFMPEG_MISSING and identifier is None:
-        flat_tts_active = (
-            has_legacy_tts_config(entry)
-            and FEATURE_TEXT_TO_SPEECH in enabled_features_from_entry(entry)
-            and not service_data_for_type(entry, FEATURE_TEXT_TO_SPEECH)
-        )
-        return not flat_tts_active, []
+        return not legacy_tts_active(entry), []
     matches = (
         _repair_candidates(entry, services, key, identifier, historical=True)
         if subentry_id is None

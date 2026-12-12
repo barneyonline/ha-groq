@@ -1,7 +1,8 @@
 """Regression tests across real Home Assistant configuration and registry boundaries."""
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from datetime import timedelta
 from types import MappingProxyType
@@ -14,8 +15,9 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryDisabler,
     ConfigEntryState,
+    ConfigSubentry,
 )
-from homeassistant.const import CONF_LLM_HASS_API, Platform
+from homeassistant.const import CONF_LLM_HASS_API, EntityCategory, Platform
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.data_entry_flow import InvalidData
 from homeassistant.exceptions import (
@@ -24,6 +26,7 @@ from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
 )
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.intent import IntentResponseType
@@ -69,8 +72,11 @@ from custom_components.groq.repairs import (
 )
 from custom_components.groq.runtime import build_runtime
 from custom_components.groq.services import _ensure_model
-from custom_components.groq.stt import _stt_service_data
-from custom_components.groq.subentries import service_data_for_type
+from custom_components.groq.sensor import SENSOR_KEYS
+from custom_components.groq.subentries import (
+    async_migrate_service_ids,
+    service_data_for_type,
+)
 from custom_components.groq.text_generation import service_unique_id
 from custom_components.groq.tts import GroqTTSEntity
 
@@ -202,6 +208,29 @@ class LifecycleSession:
         return DummyResponse(
             200, {}, {"choices": [{"message": {"content": "Available"}}]}
         )
+
+
+@asynccontextmanager
+async def loaded_accounts(
+    hass: HomeAssistant, *entries: ConfigEntry
+) -> AsyncIterator[LifecycleSession]:
+    """Load real entries against a fake provider and always unload them."""
+    session = LifecycleSession()
+    with patch(
+        "custom_components.groq.api.async_get_clientsession", return_value=session
+    ):
+        try:
+            if len(entries) == 1:
+                assert await hass.config_entries.async_setup(entries[0].entry_id)
+            else:
+                assert await async_setup_component(hass, "groq", {})
+            await hass.async_block_till_done()
+            assert all(entry.state == ConfigEntryState.LOADED for entry in entries)
+            yield session
+        finally:
+            for entry in entries:
+                if entry.state == ConfigEntryState.LOADED:
+                    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 class PausedProviderResponse(DummyResponse):
@@ -1245,6 +1274,614 @@ async def test_attributed_recovery_clears_unowned_historical_collision(hass):
     assert not own_issues(hass)
 
 
+@pytest.mark.parametrize("alias", [None, "legacy", "normal"])
+async def test_legacy_id_registers_sensors_and_service_selector(hass, alias):
+    stored = text_service()
+    stored["data"]["unique_id"] = alias
+    normal = {**text_service(), "subentry_id": "normal"}
+    entry = account(hass, services=[stored, normal])
+    old_id = alias or entry.unique_id
+    registry = er.async_get(hass)
+    devices = dr.async_get(hass)
+    old_device = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        config_subentry_id="text-service",
+        identifiers={("groq", old_id)},
+        name="Original device",
+    )
+    old_entities = {
+        registry.async_get_or_create(
+            domain,
+            "groq",
+            f"{old_id}_{suffix}",
+            config_entry=entry,
+            config_subentry_id="text-service",
+            suggested_object_id="custom_groq_name",
+            device_id=old_device.id,
+        ).entity_id: f"text-service_{suffix}"
+        for domain, suffix in (("conversation", "assist"), ("ai_task", "ai_task"))
+    }
+    async with loaded_accounts(hass, entry):
+        entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+        sensors = [entity for entity in entities if entity.domain == "sensor"]
+        assert len(sensors) == 14
+        assert all(
+            sensor.entity_category == EntityCategory.DIAGNOSTIC for sensor in sensors
+        )
+        assert {
+            sensor.original_device_class
+            for sensor in sensors
+            if sensor.unique_id.endswith("_response_time")
+        } == {"duration"}
+        assert {entity.config_subentry_id for entity in sensors} == {
+            "text-service",
+            "normal",
+        }
+        assert {
+            item.entity_id: item.unique_id
+            for item in entities
+            if item.domain != "sensor" and item.config_subentry_id == "text-service"
+        } == old_entities
+        assert (
+            devices.async_get_device_by_identifier(
+                ("groq", "text-service"), entry.entry_id
+            ).id
+            == old_device.id
+        )
+        assert {
+            item.device_id for item in entities if item.entity_id in old_entities
+        } == {old_device.id}
+        options = groq_services._service_options(hass, "text_generation")
+        assert {option["value"] for option in options} == {"text-service", "normal"}
+        counters = {
+            item.config_subentry_id: item.entity_id
+            for item in sensors
+            if item.unique_id.endswith("_requests")
+        }
+        for sensor_id in counters.values():
+            registry.async_update_entity(sensor_id, disabled_by=None)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        await call_generation_action(hass, service_id="text-service")
+        assert hass.states.get(counters["text-service"]).state == "1"
+        assert hass.states.get(counters["normal"]).state == "unknown"
+        if alias:
+            await call_generation_action(hass, service_id=alias)
+            assert hass.states.get(counters["text-service"]).state == (
+                "2" if alias == "legacy" else "1"
+            )
+            assert hass.states.get(counters["normal"]).state == (
+                "1" if alias == "normal" else "unknown"
+            )
+
+
+async def assert_setup_registry_conflict(hass, entry):
+    """A blocked migration must stop HA before it reassigns a registry entry."""
+    with patch(
+        "custom_components.groq.api.async_get_clientsession",
+        return_value=LifecycleSession(),
+    ):
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert entry.error_reason_translation_domain == "groq"
+    assert entry.error_reason_translation_key == "registry_conflict"
+    assert not entry.update_listeners
+
+
+async def test_null_id_migration_skips_collisions_and_other_owners(hass):
+    stored = text_service()
+    stored["data"]["unique_id"] = None
+    other = {**text_service(), "subentry_id": "other"}
+    entry = account(hass, services=[stored, other])
+    registry = er.async_get(hass)
+    for domain, unique_id, owner in (
+        ("conversation", "account-a_assist", "text-service"),
+        ("conversation", "text-service_assist", "other"),
+        ("ai_task", "account-a_ai_task", "other"),
+    ):
+        registry.async_get_or_create(
+            domain,
+            "groq",
+            unique_id,
+            config_entry=entry,
+            config_subentry_id=owner,
+        )
+    before = list(er.async_entries_for_config_entry(registry, entry.entry_id))
+    await assert_setup_registry_conflict(hass, entry)
+    assert list(er.async_entries_for_config_entry(registry, entry.entry_id)) == before
+
+
+def registry_service(feature):
+    """Use a common physical ID to exercise each platform's registry keys."""
+    stored = voice_service() if feature == "text_to_speech" else text_service()
+    stored["subentry_id"] = "service"
+    stored["subentry_type"] = stored["data"]["service_type"] = feature
+    if feature == "speech_to_text":
+        stored["data"]["model"] = "whisper-large-v3"
+    return stored
+
+
+@pytest.mark.parametrize(
+    ("feature", "legacy"),
+    [
+        ("text_generation", True),
+        ("text_generation", False),
+        ("speech_to_text", False),
+        ("text_to_speech", False),
+    ],
+)
+async def test_setup_preserves_device_owned_by_other_subentry(hass, feature, legacy):
+    stored = registry_service(feature)
+    other = {**text_service(), "subentry_id": "other"}
+    if legacy:
+        stored["data"]["unique_id"] = None
+    entry = account(hass, services=[stored, other])
+    devices = dr.async_get(hass)
+    if legacy:
+        devices.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            config_subentry_id="service",
+            identifiers={("groq", entry.unique_id)},
+            name="Original",
+        )
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        config_subentry_id="other",
+        identifiers={("groq", "service")},
+        name="Unrelated",
+    )
+    before = list(dr.async_entries_for_config_entry(devices, entry.entry_id))
+    await assert_setup_registry_conflict(hass, entry)
+    assert list(dr.async_entries_for_config_entry(devices, entry.entry_id)) == before
+    assert not er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("feature", "domain", "unique_id"),
+    [
+        ("text_generation", "ai_task", "service_ai_task"),
+        ("text_generation", "sensor", "service_requests"),
+        ("image_recognition", "sensor", "service_requests"),
+        ("speech_to_text", "stt", "service_stt"),
+        ("text_to_speech", "tts", "service"),
+    ],
+)
+async def test_setup_preserves_physical_id_owned_by_other_account(
+    hass, feature, domain, unique_id
+):
+    entry = account(hass, services=[registry_service(feature)])
+    other = account(
+        hass,
+        entry_id="account-b",
+        services=[registry_service(feature)],
+        disabled_by=ConfigEntryDisabler.USER,
+    )
+    registry = er.async_get(hass)
+    occupied = registry.async_get_or_create(
+        domain,
+        "groq",
+        unique_id,
+        config_entry=other,
+        config_subentry_id="service",
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    await assert_setup_registry_conflict(hass, entry)
+    assert registry.async_get(occupied.entity_id) == occupied
+    assert not er.async_entries_for_config_entry(registry, entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("feature", "expected_entities"),
+    [("text_generation", 9), ("image_recognition", 7)],
+)
+async def test_concurrent_setup_reserves_entity_ids_before_platform_registration(
+    hass, feature, expected_entities
+):
+    """A second account cannot claim the first account's pending entities."""
+    assert await async_setup_component(hass, "groq", {})
+    first = account(hass, services=[registry_service(feature)])
+    second = account(hass, entry_id="account-b", services=[registry_service(feature)])
+    registry = er.async_get(hass)
+    entered, release = asyncio.Event(), asyncio.Event()
+    update = groq_services.async_update_service_descriptions
+
+    async def pause_first_setup(hass, **kwargs):
+        if not entered.is_set():
+            entered.set()
+            await release.wait()
+        await update(hass, **kwargs)
+
+    with (
+        patch(
+            "custom_components.groq.api.async_get_clientsession",
+            return_value=LifecycleSession(),
+        ),
+        patch.object(
+            groq_services, "async_update_service_descriptions", pause_first_setup
+        ),
+    ):
+        setup = asyncio.create_task(hass.config_entries.async_setup(first.entry_id))
+        try:
+            await asyncio.wait_for(entered.wait(), timeout=5)
+            assert not er.async_entries_for_config_entry(registry, first.entry_id)
+            assert not await asyncio.wait_for(
+                hass.config_entries.async_setup(second.entry_id), timeout=5
+            )
+            assert second.state is ConfigEntryState.SETUP_ERROR
+            assert second.error_reason_translation_key == "registry_conflict"
+        finally:
+            release.set()
+            loaded = await setup
+        assert loaded
+        await hass.async_block_till_done()
+        entities = er.async_entries_for_config_entry(registry, first.entry_id)
+        assert len(entities) == expected_entities
+        if feature == "image_recognition":
+            assert all(
+                entity.domain == "sensor" and entity.disabled for entity in entities
+            )
+        assert not er.async_entries_for_config_entry(registry, second.entry_id)
+        assert await hass.config_entries.async_unload(first.entry_id)
+
+
+@pytest.mark.parametrize(
+    "feature", ["text_generation", "speech_to_text", "text_to_speech"]
+)
+async def test_setup_registers_only_services_reserved_before_entry_edit(hass, feature):
+    """A mid-setup addition must wait for its own registry checks on reload."""
+    assert await async_setup_component(hass, "groq", {})
+    if feature == "text_to_speech":
+        await setup_tts_platform(hass)
+    entry = account(hass, services=[registry_service(feature)])
+    added = ConfigSubentry(
+        data=entry.subentries["service"].data,
+        subentry_id="added",
+        subentry_type=feature,
+        title="Added during setup",
+        unique_id=None,
+    )
+    registry = er.async_get(hass)
+    update = groq_services.async_update_service_descriptions
+
+    async def add_after_reservation(hass):
+        await update(hass)
+        assert hass.config_entries.async_add_subentry(entry, added)
+
+    def registered_owners():
+        return {
+            entity.config_subentry_id
+            for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        }
+
+    with patch(
+        "custom_components.groq.api.async_get_clientsession",
+        return_value=LifecycleSession(),
+    ):
+        # Defer the listener's reload to inspect the first setup in isolation.
+        with (
+            patch.object(
+                groq_services,
+                "async_update_service_descriptions",
+                add_after_reservation,
+            ),
+            patch.object(
+                hass.config_entries, "async_reload", return_value=True
+            ) as reload,
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+            reload.assert_awaited_once_with(entry.entry_id)
+            assert registered_owners() == {"service"}
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert registered_owners() == {"service", "added"}
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_dropdown_omits_unreserved_account_during_discovery(hass):
+    """A parallel refresh cannot publish an account that later fails setup."""
+    from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
+
+    assert await async_setup_component(hass, "groq", {})
+    first = account(hass, services=[text_service()])
+    second = account(hass, entry_id="account-b", services=[text_service()])
+    paused = PausedProviderResponse(200, {"data": [{"id": TEXT_MODEL}]})
+    session = LifecycleSession()
+    with patch(
+        "custom_components.groq.api.async_get_clientsession", return_value=session
+    ):
+        with patch.object(session, "request", return_value=paused):
+            setup = asyncio.create_task(
+                hass.config_entries.async_setup(second.entry_id)
+            )
+            await asyncio.wait_for(paused.started.wait(), timeout=5)
+        try:
+            assert await hass.config_entries.async_setup(first.entry_id)
+        finally:
+            paused.release.set()
+            loaded = await setup
+        assert not loaded
+        assert second.error_reason_translation_key == "registry_conflict"
+        cache = hass.data[SERVICE_DESCRIPTION_CACHE]
+        field = cache["groq", "generate_text"]["fields"]["service_id"]
+        options = field["selector"]["select"]["options"]
+        assert [option["value"] for option in options] == ["text-service"]
+        assert await hass.config_entries.async_unload(first.entry_id)
+
+
+async def setup_tts_platform(hass):
+    """Initialize HA TTS without running ffmpeg or creating its file cache."""
+    with (
+        patch("homeassistant.components.ffmpeg.FFmpegManager.async_get_version"),
+        patch("homeassistant.components.tts.SpeechManager.async_init_cache"),
+    ):
+        assert await async_setup_component(hass, "tts", {})
+
+
+@pytest.fixture
+def legacy_tts_data():
+    return {"url": "https://api.groq.com", "model": TTS_MODEL, "voice": "troy"}
+
+
+@pytest.mark.parametrize("account_id", ["flat-account", None])
+async def test_reset_legacy_voice_without_replacing_entity(
+    hass, legacy_tts_data, account_id
+):
+    """An old account can clear speech overrides without creating a subentry."""
+    from homeassistant.components.tts import DATA_COMPONENT
+
+    await setup_tts_platform(hass)
+    entry = MockConfigEntry(
+        domain="groq",
+        minor_version=2,
+        unique_id=account_id,
+        data={**legacy_tts_data, "sample_rate": 16000, "speed": 1.2},
+        options={"sample_rate": 44100, "cache_size": 4},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    (original,) = hass.data[DATA_COMPONENT].entities
+    assert original.default_options["sample_rate"] == 44100
+
+    def assert_voice_preserved(expected_speed):
+        (voice,) = hass.data[DATA_COMPONENT].entities
+        assert voice.entity_id == original.entity_id
+        assert voice.unique_id == original.unique_id
+        assert voice.default_options["sample_rate"] is None
+        assert voice.default_options["speed"] == expected_speed
+
+    flows = hass.config_entries.options
+    for control in ("reset_sample_rate", "reset_speed"):
+        form = await flows.async_init(entry.entry_id)
+        assert control in form["data_schema"].schema
+        with patch(
+            "custom_components.groq.config_flow.async_validate_api_key",
+            return_value="invalid_auth",
+        ):
+            retry = await flows.async_configure(
+                form["flow_id"], {control: True, "api_key": "rejected-key"}
+            )
+        assert retry["errors"] == {"api_key": "invalid_auth"}
+        assert retry["data_schema"]({}) == {control: True}
+        result = await flows.async_configure(form["flow_id"], {})
+        assert result["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert_voice_preserved(1.2 if control == "reset_sample_rate" else None)
+    assert dict(entry.options) == {"cache_size": 4}
+    assert dict(entry.data) == legacy_tts_data
+    for source, update in (
+        ("reconfigure", {"name": "Renamed voice"}),
+        ("reauth", {"api_key": "replacement-key"}),
+    ):
+        with (
+            patch(
+                "custom_components.groq.config_flow.async_validate_api_key",
+                return_value=None,
+            ),
+            patch(
+                "custom_components.groq.api.async_get_clientsession",
+                return_value=LifecycleSession(),
+            ),
+        ):
+            flow = await hass.config_entries.flow.async_init(
+                "groq",
+                context={"source": source, "entry_id": entry.entry_id},
+                data=dict(entry.data) if source == "reauth" else None,
+            )
+            result = await hass.config_entries.flow.async_configure(
+                flow["flow_id"], update
+            )
+            assert result["reason"] == f"{source}_successful"
+            await hass.async_block_till_done()
+        assert_voice_preserved(None)
+    assert not entry.subentries
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_registered_flat_voice_keeps_account_repairs(
+    hass, legacy_tts_data, caplog
+):
+    """The reserved entity ID is not a service ID for account-level repairs."""
+    from homeassistant.components.tts import DATA_COMPONENT
+
+    from .test_groq import PCM_WAV_BYTES
+
+    await setup_tts_platform(hass)
+    entry = account(hass, data=legacy_tts_data)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    (voice,) = hass.data[DATA_COMPONENT].entities
+    assert voice.unique_id == entry.unique_id
+    with patch(
+        "custom_components.groq.tts.asyncio.create_subprocess_exec",
+        side_effect=FileNotFoundError,
+    ):
+        assert await voice.async_get_tts_audio(
+            "Hello", "en", {"normalize_audio": True}
+        ) == (None, None)
+    assert "ffmpeg executable not found" in caplog.text
+    assert "TTS request failed: ffmpeg not found" in caplog.text
+    (issue,) = own_issues(hass).values()
+    assert issue.issue_id == _hashed_issue_id("ffmpeg_missing", entry.entry_id, None)
+    with patch.object(
+        entry.runtime_data.client, "async_synthesize_speech", return_value=PCM_WAV_BYTES
+    ) as synthesize:
+        assert await voice.async_get_tts_audio("Hello", "en") == ("wav", PCM_WAV_BYTES)
+    request = synthesize.await_args.args[0]
+    assert request.service_id is request.config_subentry_id is None
+    assert not own_issues(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("feature", ["speech_to_text", "text_generation"])
+async def test_flat_tts_conflicts_with_new_device_in_empty_registry(
+    hass, legacy_tts_data, feature
+):
+    entry = account(
+        hass,
+        entry_id="service",
+        services=[registry_service(feature)],
+        data=legacy_tts_data,
+    )
+    await assert_setup_registry_conflict(hass, entry)
+    assert not dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert not er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+
+
+@pytest.mark.parametrize("occupied", ["entity", "device"])
+async def test_flat_tts_leaves_subentry_records_untouched(
+    hass, legacy_tts_data, occupied
+):
+    entry = account(hass, services=[text_service()], data=legacy_tts_data)
+    devices = dr.async_get(hass)
+    registry = er.async_get(hass)
+    if occupied == "entity":
+        registry.async_get_or_create(
+            "tts",
+            "groq",
+            entry.unique_id,
+            config_entry=entry,
+            config_subentry_id="text-service",
+        )
+    else:
+        devices.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            config_subentry_id="text-service",
+            identifiers={("groq", entry.unique_id)},
+            name="Unrelated",
+        )
+    before_devices = list(dr.async_entries_for_config_entry(devices, entry.entry_id))
+    before_entities = list(er.async_entries_for_config_entry(registry, entry.entry_id))
+    await assert_setup_registry_conflict(hass, entry)
+    assert (
+        list(dr.async_entries_for_config_entry(devices, entry.entry_id))
+        == before_devices
+    )
+    assert (
+        list(er.async_entries_for_config_entry(registry, entry.entry_id))
+        == before_entities
+    )
+
+
+@pytest.mark.parametrize("named", [True, False])
+async def test_inactive_flat_tts_does_not_reserve_account_id(
+    hass, legacy_tts_data, named
+):
+    services = [registry_service("speech_to_text")]
+    if named:
+        services.append(voice_service())
+        await setup_tts_platform(hass)
+    entry = account(
+        hass,
+        entry_id="service",
+        services=services,
+        data=legacy_tts_data,
+        options={} if named else {"enabled_features": []},
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    assert registry.async_get_entity_id("stt", "groq", "service_stt")
+    assert not registry.async_get_entity_id("tts", "groq", "service")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("account_id", "stored_id"), [("account", "old"), (None, "old"), (None, None)]
+)
+async def test_flat_tts_reuses_account_owned_registry_records(
+    hass, legacy_tts_data, account_id, stored_id
+):
+    await setup_tts_platform(hass)
+    entry = MockConfigEntry(
+        domain="groq",
+        minor_version=2,
+        unique_id=account_id,
+        data={**legacy_tts_data, "unique_id": stored_id},
+    )
+    entry.add_to_hass(hass)
+    identifier = account_id or stored_id or f"https://api.groq.com_{TTS_MODEL}"
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        config_subentry_id=None,
+        identifiers={("groq", identifier)},
+        name="Original",
+    )
+    registry = er.async_get(hass)
+    original = registry.async_get_or_create(
+        "tts",
+        "groq",
+        identifier,
+        config_entry=entry,
+        config_subentry_id=None,
+        device_id=device.id,
+        suggested_object_id="my_voice",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    (registered,) = er.async_entries_for_config_entry(registry, entry.entry_id)
+    assert registered.entity_id == original.entity_id
+    assert registered.device_id == device.id
+    assert registered.config_subentry_id is None
+    assert hass.states.get(registered.entity_id) is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("feature", "domain", "unique_id"),
+    [("speech_to_text", "stt", "service_stt"), ("text_to_speech", "tts", "service")],
+)
+async def test_speech_device_freed_by_text_migration_survives_reload(
+    hass, feature, domain, unique_id
+):
+    """A legacy text alias can move away before speech claims its physical ID."""
+    if domain == "tts":
+        await setup_tts_platform(hass)
+    text = text_service()
+    text["data"]["unique_id"] = "service"
+    entry = account(hass, services=[registry_service(feature), text])
+    devices = dr.async_get(hass)
+    original = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        config_subentry_id="text-service",
+        identifiers={("groq", "service")},
+        name="Original",
+    )
+    registry = er.async_get(hass)
+    async with loaded_accounts(hass, entry):
+        speech_id = registry.async_get_entity_id(domain, "groq", unique_id)
+        device_id = registry.async_get(speech_id).device_id
+        assert device_id != original.id
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert registry.async_get(speech_id).device_id == device_id
+        assert devices.async_get(device_id).config_subentry_id == "service"
+        assert devices.async_get(original.id).config_subentry_id == "text-service"
+
+
 @pytest.mark.parametrize("action", [False, True])
 async def test_text_service_with_null_legacy_id_preserves_historical_repairs(
     hass, action
@@ -1253,15 +1890,19 @@ async def test_text_service_with_null_legacy_id_preserves_historical_repairs(
     stored["data"]["unique_id"] = None
     entry = account(hass, services=[stored])
     service = service_data_for_type(entry, "text_generation")[0]
-    historical_id = service_unique_id(entry, service)
-    issue_id = store_legacy_model_repair(hass, entry, None if action else historical_id)
+    current_id = service_unique_id(entry, service)
+    assert current_id == "text-service"
+    # Old actions used the null identifier; older entities used the account.
+    issue_id = store_legacy_model_repair(
+        hass, entry, None if action else entry.unique_id
+    )
     ir.async_ignore_issue(hass, "groq", issue_id, True)
     original = own_issues(hass)[("groq", issue_id)]
     async_reconcile_entry_issues(hass, entry)
     async_create_model_access_issue(
         hass,
         TEXT_MODEL,
-        historical_id,
+        current_id,
         entry_id=entry.entry_id,
         subentry_id="text-service",
     )
@@ -1272,7 +1913,7 @@ async def test_text_service_with_null_legacy_id_preserves_historical_repairs(
     async_delete_model_access_issue(
         hass,
         TEXT_MODEL,
-        historical_id,
+        current_id,
         entry_id=entry.entry_id,
         subentry_id="text-service",
     )
@@ -1406,11 +2047,9 @@ async def test_stt_entity_and_action_share_historic_model_repair(hass):
             }
         ],
     )
-    (entity_service,) = _stt_service_data(entry)
+    (entity_service,) = build_runtime(hass, entry).services_by_type["speech_to_text"]
     (action_service,) = service_data_for_type(entry, "speech_to_text")
-    issue_id = store_legacy_model_repair(
-        hass, entry, action_service["unique_id"], model
-    )
+    issue_id = store_legacy_model_repair(hass, entry, "legacy", model)
     ir.async_ignore_issue(hass, "groq", issue_id, True)
     dismissed = own_issues(hass)[("groq", issue_id)].dismissed_version
     for service in (entity_service, action_service):
@@ -2516,39 +3155,54 @@ async def test_inflight_text_finishes_without_restoring_unloaded_runtime(
         await asyncio.gather(action, return_exceptions=True)
 
 
-@pytest.mark.parametrize("action_name", ["generate_text", "analyze_image"])
+@pytest.mark.parametrize(
+    ("action_name", "cache_source"),
+    [
+        ("generate_text", "service"),
+        ("generate_text", "override"),
+        ("generate_text", "account"),
+        ("analyze_image", "service"),
+    ],
+)
 @pytest.mark.parametrize("cache_enabled", [True, False])
 async def test_identical_cold_service_calls_share_only_cacheable_generation(
-    hass, monkeypatch, action_name, cache_enabled
+    hass, monkeypatch, action_name, cache_source, cache_enabled
 ):
     callers = 8
     entered, release = asyncio.Event(), asyncio.Event()
     action_data = {"prompt": "Return ok"}
     if action_name == "generate_text":
-        service = text_service(model="openai/gpt-oss-20b")
+        service = text_service(model="discovered-text")
+        if cache_source != "account":
+            service["data"]["prompt_caching"] = cache_enabled
+        options = {}
+        if cache_source != "service":
+            options["prompt_caching"] = (
+                cache_enabled if cache_source == "account" else not cache_enabled
+            )
         action_data["prompt"] = "Return ok" + "x" * (64 * 1024)
         action_data["service_id"] = "text-service"
+        entry = account(hass, services=[service], options=options)
     else:
-        service = {
-            "subentry_id": "audit-vision",
-            "subentry_type": "image_recognition",
-            "title": "Audit Vision",
-            "unique_id": None,
-            "data": {
-                "name": "Audit Vision",
-                "service_type": "image_recognition",
-                "model": "fixture-vision",
-            },
-        }
+        entry = account(hass)
+        flows = hass.config_entries.subentries
+        with patch(
+            "custom_components.groq.config_flow.async_get_model_registry",
+            return_value=GroqModelRegistry(),
+        ):
+            form = await flows.async_init(
+                (entry.entry_id, "image_recognition"), context={"source": "user"}
+            )
+            assert form["data_schema"]({})["prompt_caching"] is False
+            await flows.async_configure(
+                form["flow_id"],
+                {"name": "Audit Vision", "prompt_caching": cache_enabled},
+            )
+        (vision,) = entry.subentries.values()
+        assert vision.data["prompt_caching"] is cache_enabled
         action_data.update(
-            service_id="audit-vision", image_url="data:image/png;base64,YQ=="
+            service_id=vision.subentry_id, image_url="data:image/png;base64,YQ=="
         )
-    service["data"]["prompt_caching"] = cache_enabled
-    entry = account(
-        hass,
-        services=[service],
-        options={"enabled_features": ["prompt_caching"]} if cache_enabled else None,
-    )
     responses = []
 
     class HeldResponse(Response):
@@ -2565,11 +3219,11 @@ async def test_identical_cold_service_calls_share_only_cacheable_generation(
                     {},
                     {
                         "data": [
-                            {"id": "openai/gpt-oss-20b"},
                             {
-                                "id": "fixture-vision",
-                                "capabilities": ["vision", "prompt_caching"],
+                                "id": "discovered-text",
+                                "capabilities": ["text", "prompt_caching"],
                             },
+                            {"id": "qwen/qwen3.8-27b"},
                         ]
                     },
                 )
@@ -2685,3 +3339,332 @@ async def test_catalogue_changes_preserve_inference_denial(hass, monkeypatch, le
         hass, model, entry_id=entry.entry_id, subentry_id="text-service"
     )
     assert not own_issues(hass)
+
+
+async def assist_request(hass, entry, service):
+    """Build the provider request from an Assist turn with a fresh chat log."""
+    agent = GroqConversationEntity(hass, entry, service, entry.runtime_data.client)
+    return await agent._async_text_generation_request(
+        ConversationInput(
+            text="hello",
+            context=Context(),
+            conversation_id="sampling",
+            device_id=None,
+            satellite_id=None,
+            language="en",
+            agent_id="conversation.groq",
+        ),
+        ChatLog(hass, "sampling"),
+        None,
+    )
+
+
+async def call_generation_action(hass, action="generate_text", **values):
+    """Send a generation action through the registered HA handler."""
+    return await hass.services.async_call(
+        "groq",
+        action,
+        {"prompt": "hello", "service_id": "Text service", **values},
+        blocking=True,
+        return_response=True,
+    )
+
+
+@pytest.mark.parametrize("action", ["generate_text", "generate_structured"])
+@pytest.mark.parametrize(
+    ("field", "invalid", "valid"), [("seed", "bad", 7), ("temperature", "nan", 0.3)]
+)
+async def test_action_overrides_invalid_saved_value(
+    hass, action, field, invalid, valid
+):
+    service = text_service(model="openai/gpt-oss-20b")
+    entry = account(hass, services=[service], options={field: invalid})
+    async with loaded_accounts(hass, entry) as session:
+        for override in ({field: valid}, {"request_body_options": {field: valid}}):
+            await call_generation_action(hass, action, **override)
+            assert session.requests[-1][1]["json"][field] == valid
+        with pytest.raises(ServiceValidationError) as err:
+            await call_generation_action(hass, action)
+        assert err.value.translation_key == "invalid_sampling_option"
+        assert err.value.translation_placeholders == {"option": field}
+        assert invalid not in str(err.value)
+
+
+@pytest.mark.parametrize("stop_source", ["service", "account", "account_body"])
+async def test_action_routing_and_inherited_stops(hass, stop_source):
+    """Only an unambiguous selection can reach the provider."""
+    first = text_service(model="openai/gpt-oss-20b")
+    second = {**deepcopy(first), "subentry_id": "other"}
+    first["data"]["browser_search"] = True
+    options = {"stop": "OLD"}
+    if stop_source == "service":
+        second["data"]["stop"] = "END\n\nSTOP"
+    elif stop_source == "account":
+        options["stop"] = "END\n\nSTOP"
+    else:
+        options["request_body_options"] = {"stop": ["END", "STOP"]}
+    entry = account(hass, services=[first, second], options=options)
+    collision = text_service(model="openai/gpt-oss-20b")
+    collision["subentry_id"] = "third"
+    collision["data"]["name"] = "other"
+    other = account(
+        hass,
+        entry_id="account-b",
+        services=[collision],
+        data={"api_key": "other-key", "name": "Other Groq"},
+    )
+    async with loaded_accounts(hass, entry, other) as session:
+        labels = {
+            item["value"]: item["label"]
+            for item in groq_services._service_options(hass, "text_generation")
+        }
+        assert len(set(labels.values())) == 3
+        for service_id in ("text-service", "other"):
+            assert service_id in labels[service_id]
+        session.requests.clear()
+        for scope in ({}, {"config_entry_id": entry.entry_id}):
+            with pytest.raises(ServiceValidationError) as err:
+                await call_generation_action(hass, **scope)
+            assert err.value.translation_key == "multiple_services_match"
+        assert not session.requests
+        selected = next(
+            service
+            for service in service_data_for_type(entry, "text_generation")
+            if service["unique_id"] == "other"
+        )
+        client = entry.runtime_data.client
+        request = await assist_request(hass, entry, selected)
+        await client.async_generate_text(request)
+        assert session.requests[-1][1]["json"]["stop"] == ["END", "STOP"]
+        for action in ("generate_text", "generate_structured"):
+            for override, expected in (
+                ({}, ["END", "STOP"]),
+                (
+                    {"request_body_options": {}},
+                    "OLD" if stop_source == "account_body" else ["END", "STOP"],
+                ),
+                (
+                    {"request_body_options": {"frequency_penalty": 0.5}},
+                    "OLD" if stop_source == "account_body" else ["END", "STOP"],
+                ),
+                ({"stop": "one\ntwo"}, "one\ntwo"),
+                ({"stop": ["one", "two"]}, ["one", "two"]),
+            ):
+                await call_generation_action(
+                    hass, action, service_id="other", **override
+                )
+                payload = session.requests[-1][1]["json"]
+                assert payload["stop"] == expected
+                assert "tools" not in payload
+
+
+@pytest.mark.parametrize(
+    ("search", "response_format"),
+    [
+        (False, {"type": []}),
+        (True, {"type": []}),
+        (False, {"type": {}}),
+        (True, {"type": {}}),
+        (True, "json_object"),
+        (True, "json_schema"),
+        (True, {"type": "json_object"}),
+        (True, {"type": "json_schema"}),
+    ],
+)
+async def test_action_rejects_invalid_response_type(hass, search, response_format):
+    entry = account(hass, services=[text_service(model="openai/gpt-oss-20b")])
+    async with loaded_accounts(hass, entry) as session:
+        session.requests.clear()
+        with pytest.raises(ServiceValidationError) as err:
+            await call_generation_action(
+                hass,
+                service_id="text-service",
+                browser_search=search,
+                request_body_options={"response_format": response_format},
+            )
+        assert err.value.translation_key == (
+            "browser_search_structured_output"
+            if isinstance(response_format, str)
+            or isinstance(response_format.get("type"), str)
+            else "invalid_chat_response_format"
+        )
+        assert not session.requests
+
+
+async def test_duplicate_names_across_accounts_respect_explicit_account(hass):
+    """An action overrides saved raw options only in the chosen account."""
+    entries = []
+    for index in (1, 2):
+        service = text_service()
+        service["subentry_id"] = f"service-{index}"
+        service["data"]["request_body_options"] = {
+            "stop": "OLD",
+            "max_tokens": 50,
+            "max_completion_tokens": 51,
+            "service_tier": "flex",
+            "seed": index,
+            "top_p": 0.7,
+        }
+        entries.append(account(hass, entry_id=f"account-{index}", services=[service]))
+    async with loaded_accounts(hass, *entries) as session:
+        session.requests.clear()
+
+        with pytest.raises(ServiceValidationError) as err:
+            await call_generation_action(hass)
+        assert err.value.translation_key == "multiple_services_match"
+        assert not session.requests
+        for index, entry in enumerate(entries, 1):
+            await call_generation_action(
+                hass,
+                config_entry_id=entry.entry_id,
+                stop="NEW",
+                max_tokens=42,
+                service_tier="auto",
+                top_p=0.6,
+            )
+            payload = session.requests[-1][1]["json"]
+            assert payload["stop"] == "NEW"
+            assert payload["service_tier"] == "auto"
+            assert payload["max_completion_tokens"] == 42
+            assert "max_tokens" not in payload
+            assert payload["top_p"] == 0.6
+            assert payload["seed"] == index
+            assert (
+                entry.subentries[f"service-{index}"].data["request_body_options"][
+                    "stop"
+                ]
+                == "OLD"
+            )
+
+
+@pytest.mark.parametrize("setting", [None, False])
+async def test_vision_rename_preserves_cache_preference(hass, setting):
+    service = {
+        "subentry_id": "vision",
+        "subentry_type": "image_recognition",
+        "title": "Vision",
+        "unique_id": None,
+        "data": {
+            "unique_id": "legacy-vision",
+            "service_type": "image_recognition",
+            "name": "Vision",
+            "model": "qwen/qwen3.8-27b",
+        },
+    }
+    if setting is not None:
+        service["data"]["prompt_caching"] = setting
+    entry = account(hass, services=[service], options={"prompt_caching": True})
+    flows = hass.config_entries.subentries
+    with patch(
+        "custom_components.groq.config_flow.async_get_model_registry",
+        return_value=GroqModelRegistry(),
+    ):
+        form = await flows.async_init(
+            (entry.entry_id, "image_recognition"),
+            context={"source": "reconfigure", "subentry_id": "vision"},
+        )
+        result = await flows.async_configure(form["flow_id"], {"name": "Renamed"})
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.subentries["vision"].data["unique_id"] == "legacy-vision"
+    assert entry.subentries["vision"].data["prompt_caching"] is (setting is None)
+
+
+@pytest.mark.parametrize("alias", ["old", ""])
+@pytest.mark.parametrize("translation_key", ["requests", None])
+async def test_legacy_usage_sensor_migration_is_idempotent(
+    hass, alias, translation_key
+):
+    stored = {**text_service(), "subentry_id": "old_service"}
+    stored["data"]["unique_id"] = alias
+    entry = account(hass, services=[stored])
+    registry = er.async_get(hass)
+    devices = dr.async_get(hass)
+    device = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        config_subentry_id="old_service",
+        identifiers={("groq", alias)},
+        name="Original usage device",
+    )
+    unknown = registry.async_get_or_create(
+        "sensor",
+        "groq",
+        f"{alias}_unknown",
+        config_entry=entry,
+        config_subentry_id="old_service",
+    )
+    unowned = registry.async_get_or_create(
+        "sensor", "groq", f"{alias}_total_tokens", config_entry=entry
+    )
+    counter = registry.async_get_or_create(
+        "sensor",
+        "groq",
+        f"{alias}_requests",
+        config_entry=entry,
+        config_subentry_id="old_service",
+        device_id=device.id,
+        translation_key=translation_key,
+        suggested_object_id="renamed_counter",
+    )
+    for _ in range(2):
+        async_migrate_service_ids(hass, entry, SENSOR_KEYS)
+        assert (
+            devices.async_get_device_by_identifier(
+                ("groq", "old_service"), entry.entry_id
+            ).id
+            == device.id
+        )
+        assert registry.async_get(unknown.entity_id).unique_id == f"{alias}_unknown"
+        assert (
+            registry.async_get(unowned.entity_id).unique_id == f"{alias}_total_tokens"
+        )
+        assert registry.async_get(counter.entity_id).unique_id == "old_service_requests"
+    async with loaded_accounts(hass, entry):
+        await call_generation_action(hass, service_id="old_service")
+        assert hass.states.get(counter.entity_id).state == "1"
+
+
+@pytest.mark.parametrize("first_alias", ["legacy", "second"])
+async def test_migration_preserves_chained_and_swapped_ids(hass, first_alias):
+    """Move the current occupant before reusing its identifier for a service."""
+    aliases = {"first": first_alias, "second": "first"}
+    services = []
+    for owner, alias in aliases.items():
+        service = text_service()
+        service["subentry_id"] = owner
+        service["data"].update(name=owner, unique_id=alias)
+        services.append(service)
+    entry = account(hass, services=services)
+    registry = er.async_get(hass)
+    devices = dr.async_get(hass)
+    originals = {}
+    for owner, alias in aliases.items():
+        device = devices.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            config_subentry_id=owner,
+            identifiers={("groq", alias)},
+            name=owner,
+        )
+        entity = registry.async_get_or_create(
+            "conversation",
+            "groq",
+            f"{alias}_assist",
+            config_entry=entry,
+            config_subentry_id=owner,
+            device_id=device.id,
+            suggested_object_id=f"custom_{owner}",
+        )
+        originals[owner] = (device.id, entity.entity_id)
+    async with loaded_accounts(hass, entry):
+        for owner, (device_id, entity_id) in originals.items():
+            assert (
+                devices.async_get_device_by_identifier(
+                    ("groq", owner), entry.entry_id
+                ).id
+                == device_id
+            )
+            assert (
+                registry.async_get_entity_id("conversation", "groq", f"{owner}_assist")
+                == entity_id
+            )
+            assert registry.async_get(entity_id).device_id == device_id
+            assert hass.states.get(entity_id) is not None

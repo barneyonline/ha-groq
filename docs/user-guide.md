@@ -104,9 +104,13 @@ After adding an account, open the Groq integration page and add one or more serv
 - Text Generation: name, model, system prompt, temperature, free-tier protection, and optional additional request options.
 - Speech-to-Text: name, model, language hint, optional vocabulary and context, and free-tier protection.
 - Text-to-Speech: name, model, voice, output format, optional sample rate, optional speed, optional English vocal directions, optional audio normalization, optional Long TTS, and free-tier protection.
-- Image Recognition: name, model, system prompt, and free-tier protection.
+- Image Recognition: name, model, system prompt, local response cache, and free-tier protection.
 
 Additional Text Generation options include max completion tokens, top P, stop sequences, seed, service tier, streaming, reasoning options, local response caching, structured output schema, strict schema mode, and additional Groq request body options.
+
+When reconfiguring Text Generation, select **Use default temperature** to let the model choose its temperature. Under additional request options, use **Restore defaults for** to remove saved values for max completion tokens, top P, seed or stop sequences. A reset takes precedence over values on the same form, including matching additional request body options. Generation actions inherit these settings from the service or, if unset, the account. Explicit action values for these fields override saved body options. Enter one stop sequence per line. In a YAML action, pass a list for multiple sequences. An explicit string is one sequence, including any line breaks.
+
+Under Text-to-Speech, select **Use default sample rate** or **Use default speed** to clear a saved override. If your account still provides speech without a separate Text-to-Speech service, these reset controls appear in the account options. OGG accepts 8000, 16000, 24000 or 48000 Hz. If you override another format with OGG for one announcement, Home Assistant keeps the service’s sample rate. Supply a compatible rate such as `sample_rate: 48000` in the same call if needed. If a service inherits an incompatible account rate, choose a supported rate or select **Use default sample rate** during setup. An older OGG service with an incompatible saved rate uses the default until you reconfigure it. MULAW samples are delivered in a WAV container so Home Assistant can read the sample rate during conversion. After a reset, native MULAW requests use 8000 Hz because the raw audio has no rate header. Other formats omit the sample rate.
 
 Schema Name, Schema and Strict appear while Structured Outputs is enabled for a compatible model. Disabling Structured Outputs preserves the saved schema, name and strictness for reuse. Switching to a model without Structured Outputs support clears those settings.
 
@@ -116,7 +120,9 @@ Include Reasoning appears when Reasoning Format is set to **Model default**. Sel
 
 Local response caching is opt-in per configured service. Disabling it for one service remains effective when another service enables caching. Matching text and vision cache misses share any Groq request already in flight. Responses expire and share a 16 MiB serialized-content budget per account, with a 1 MiB limit per response. Large cache operations wait for one of eight executor slots in the loaded account runtime. Speech audio caches share a separate 64 MiB account budget in addition to their configured item limits. These caches are local to Home Assistant and are distinct from Groq's provider-side prompt caching.
 
-Explicit action arguments override service defaults; omitted structured-output fields inherit the configured schema name and strictness. Structured results are validated locally before being returned or cached, including JSON fallback for models without native schema output.
+For Image Recognition, the cache compares the captured image or file contents. For remote images the cache uses the URL. Leave caching off if an image changes at the same URL and every call needs a fresh result.
+
+Explicit action arguments override service defaults. Omitted structured-output fields inherit the configured schema name and strictness. Structured results are validated locally before being returned or cached, including JSON fallback for models without native schema output. AI Task text and object selectors with multiple values return lists.
 
 ### Choosing a replacement model
 
@@ -326,7 +332,7 @@ across all concurrent turns. A nested call can report that the account is busy
 when its inherited tool context indicates a wait cycle or when a slot stays
 unavailable for five seconds. A custom tool that starts a turn in the background
 can pass along that context while it holds a slot.
-Cancelled, malformed, and incomplete tool streams do not execute pending calls.
+Assist and AI Task reject the entire batch when a response reports truncation or a tool call has missing or malformed arguments. A tool with no parameters still needs an empty JSON object as its arguments.
 The last round is reserved for an answer. Provider-side browser search remains
 available on that round when enabled.
 
@@ -364,9 +370,10 @@ token allowance does not establish separate input and output quotas.
 ## Troubleshooting
 
 - Invalid API key: create or copy a fresh key from Groq Console, then reauthenticate the Groq integration entry.
+- If setup reports a registry conflict, review the Groq devices and entities under **Settings → Devices & services**. Check which service owns each conflicting record before removing any stale entries. Reload the account once the conflict is resolved.
 - Cannot connect: check Home Assistant network/DNS access to `api.groq.com` and the [Groq status page](https://groqstatus.com/).
 - Model missing: use `groq.list_models` to see models visible to the selected account, or choose a known compatible model.
-- Service actions: provide `service_id` for Text Generation, Image Recognition, and Speech-to-Text actions so automations keep using the intended configured Groq service. Provide `config_entry_id` for account-level actions such as clearing the cache or listing models.
+- Service actions: select a service in Home Assistant to store its stable `service_id`. Physical subentry IDs take precedence over legacy IDs, followed by display names. A name must match exactly one service of the requested type within the selected account, or across all loaded accounts if `config_entry_id` is omitted. Provide `config_entry_id` for account-level actions such as clearing the cache or listing models.
 - Rate-limit errors: wait for Groq's reset window, lower automation frequency, choose a smaller model, or use separate Groq projects/keys where appropriate. The free-tier guard is a conservative local estimate; it does not know all organization-wide usage.
 - Model permission errors: check Groq organization/project model permissions. Known permission restrictions create a model-specific repair rather than asking you to replace a working account key. Repairs clear after matching successful requests or removal of obsolete configuration.
 - TTS audio processing fails: install `ffmpeg` on the Home Assistant host, choose direct single-part playback without audio normalization, or disable Long TTS.

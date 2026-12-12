@@ -47,36 +47,25 @@
             "wrong_api_key": "Μη έγκυρο κλειδί API. Εισαγάγετε ένα έγκυρο κλειδί API.",
             "invalid_url": "Μη έγκυρο URL. Εισαγάγετε ένα έγκυρο URL.",
             "invalid_enabled_features": "Μία ή περισσότερες επιλεγμένες λειτουργίες δεν υποστηρίζονται.",
-            "invalid_response_format": "Invalid response format.",
-            "invalid_sample_rate": "Invalid sample rate.",
-            "invalid_speed": "Invalid speed.",
-            "invalid_vocal_directions": "Default vocal directions must be a single word.",
-            "unsupported_reasoning_model": "Το επιλεγμένο μοντέλο δεν υποστηρίζει επιλογές συλλογισμού.",
-            "unsupported_prompt_caching_model": "Το επιλεγμένο μοντέλο δεν υποστηρίζει τοπική προσωρινή αποθήκευση απόκρισης.",
-            "unsupported_structured_outputs_model": "Το επιλεγμένο μοντέλο δεν υποστηρίζει δομημένες εξόδους.",
-            "unsupported_tool_calling_model": "Το επιλεγμένο μοντέλο δεν είναι γνωστό ότι υποστηρίζει κλήσεις εργαλείων Home Assistant.",
-            "invalid_request_body_options": "Additional request body options must be a JSON object.",
-            "reserved_request_body_option": "Οι πρόσθετες επιλογές σώματος αιτήματος δεν μπορούν να παρακάμψουν το μοντέλο, τα μηνύματα, τη ροή, τα tools ή το tool_choice. Χρησιμοποιήστε τα ειδικά πεδία.",
-            "max_completion_tokens_exceeded": "Το επιλεγμένο μοντέλο δεν υποστηρίζει τόσα μέγιστα διακριτικά ολοκλήρωσης.",
-            "invalid_voice": "Η επιλεγμένη φωνή δεν είναι διαθέσιμη για το επιλεγμένο μοντέλο.",
-            "select_voice_for_model": "Επιλέξτε μια φωνή για το επιλεγμένο μοντέλο.",
             "required": "Αυτό το πεδίο είναι υποχρεωτικό.",
             "unknown": "Μη αναμενόμενο σφάλμα κατά την επικύρωση του κλειδιού API. Δοκιμάστε ξανά.",
-            "unknown_error": "Μη αναμενόμενο σφάλμα — δοκιμάστε ξανά.",
-            "ffmpeg_required": "Εγκαταστήστε το ffmpeg για να ενεργοποιήσετε αυτήν την επιλογή.",
-            "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
-            "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
-            "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
-            "invalid_reasoning_effort": "Επιλέξτε επίπεδο συλλογισμού που υποστηρίζει το μοντέλο ή αφαιρέστε το reasoning_effort από τις σύνθετες επιλογές αιτήματος."
+            "unknown_error": "Μη αναμενόμενο σφάλμα — δοκιμάστε ξανά."
         }
     },
     "options": {
+        "error": {
+            "cannot_connect": "Δεν ήταν δυνατή η σύνδεση στο Groq. Ελέγξτε τη σύνδεση δικτύου σας και δοκιμάστε ξανά.",
+            "duplicate_api_key": "Ένας άλλος λογαριασμός Groq χρησιμοποιεί ήδη αυτό το κλειδί API.",
+            "invalid_auth": "Μη έγκυρο κλειδί Groq API. Εισαγάγετε ένα έγκυρο κλειδί.",
+            "unknown": "Μη αναμενόμενο σφάλμα κατά την επικύρωση του κλειδιού API. Δοκιμάστε ξανά."
+        },
         "step": {
             "init": {
                 "title": "Διαμορφώστε τις επιλογές Groq",
                 "data": {
-                    "api_key": "Κλειδί Groq API"
+                    "api_key": "Κλειδί Groq API",
+                    "reset_sample_rate": "Χρήση προεπιλεγμένου ρυθμού δειγματοληψίας",
+                    "reset_speed": "Χρήση προεπιλεγμένης ταχύτητας"
                 },
                 "data_description": {
                     "api_key": "Προαιρετική αντικατάσταση κλειδιού API για αυτόν τον λογαριασμό Groq."
@@ -96,6 +85,21 @@
                 "no_compatible_models": "Αυτός ο λογαριασμός Groq δεν διαθέτει ενεργά μοντέλα συμβατά με αυτή την υπηρεσία. Ελέγξτε την πρόσβαση στα μοντέλα στην κονσόλα Groq και δοκιμάστε ξανά.",
                 "model_unavailable": "Το επιλεγμένο μοντέλο δεν είναι πλέον διαθέσιμο για αυτή την υπηρεσία. Ξεκινήστε ξανά τη διαμόρφωση και επιλέξτε ένα διαθέσιμο μοντέλο."
             },
+            "error": {
+                "invalid_response_format": "Μη έγκυρη μορφή απάντησης.",
+                "unsupported_reasoning_model": "Το επιλεγμένο μοντέλο δεν υποστηρίζει επιλογές συλλογισμού.",
+                "unsupported_prompt_caching_model": "Το επιλεγμένο μοντέλο δεν υποστηρίζει τοπική προσωρινή αποθήκευση απόκρισης.",
+                "unsupported_structured_outputs_model": "Το επιλεγμένο μοντέλο δεν υποστηρίζει δομημένες εξόδους.",
+                "unsupported_tool_calling_model": "Το επιλεγμένο μοντέλο δεν είναι γνωστό ότι υποστηρίζει κλήσεις εργαλείων Home Assistant.",
+                "invalid_request_body_options": "Additional request body options must be a JSON object.",
+                "reserved_request_body_option": "Οι πρόσθετες επιλογές σώματος αιτήματος δεν μπορούν να παρακάμψουν το μοντέλο, τα μηνύματα, τη ροή, τα tools ή το tool_choice. Χρησιμοποιήστε τα ειδικά πεδία.",
+                "max_completion_tokens_exceeded": "Το επιλεγμένο μοντέλο δεν υποστηρίζει τόσα μέγιστα διακριτικά ολοκλήρωσης.",
+                "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
+                "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
+                "unsupported_browser_search_model": "Η αναζήτηση στον ιστό απαιτεί υποστηριζόμενο μοντέλο GPT-OSS.",
+                "browser_search_structured_output": "Η αναζήτηση στον ιστό δεν μπορεί να συνδυαστεί με δομημένη έξοδο.",
+                "invalid_reasoning_effort": "Επιλέξτε επίπεδο συλλογισμού που υποστηρίζει το μοντέλο ή αφαιρέστε το reasoning_effort από τις σύνθετες επιλογές αιτήματος."
+            },
             "step": {
                 "text_generation": {
                     "title": "Δημιουργία κειμένου",
@@ -106,6 +110,7 @@
                         "system_prompt": "Ερώτηση συστήματος",
                         "llm_hass_api": "Home Assistant LLM API",
                         "temperature": "Θερμοκρασία",
+                        "reset_temperature": "Χρήση προεπιλεγμένης θερμοκρασίας",
                         "advanced_options": "Διαμόρφωση πρόσθετων επιλογών αιτήματος",
                         "protect_free_tier": "Προστασία ελεύθερων επιπέδων"
                     },
@@ -122,10 +127,10 @@
                 "text_generation_advanced": {
                     "title": "Πρόσθετες επιλογές δημιουργίας κειμένου",
                     "data": {
-                        "max_tokens": "Μέγιστα διακριτικά ολοκλήρωσης",
-                        "top_p": "Κορυφαία Π",
-                        "stop": "Σταματήστε τις ακολουθίες",
-                        "seed": "Σπόρος",
+                        "max_tokens": "Μέγιστος αριθμός token εξόδου",
+                        "top_p": "Top P",
+                        "stop": "Ακολουθίες διακοπής",
+                        "seed": "Seed",
                         "service_tier": "Επίπεδο υπηρεσιών",
                         "stream": "Μεταδώστε τις απαντήσεις Assist",
                         "reasoning_effort": "Προσπάθεια συλλογισμού",
@@ -137,7 +142,8 @@
                         "schema": "JSON schema",
                         "strict": "Αυστηρή λειτουργία σχήματος",
                         "request_body_options": "Πρόσθετες επιλογές σώματος αιτήματος",
-                        "browser_search": "Browser search"
+                        "browser_search": "Browser search",
+                        "reset_options": "Επαναφορά προεπιλογών για"
                     },
                     "data_description": {
                         "max_tokens": "Περιορίζει τον αριθμό των διακριτικών που μπορεί να δημιουργήσει το Groq στην απόκριση.",
@@ -205,6 +211,16 @@
                 "no_compatible_models": "Αυτός ο λογαριασμός Groq δεν διαθέτει ενεργά μοντέλα συμβατά με αυτή την υπηρεσία. Ελέγξτε την πρόσβαση στα μοντέλα στην κονσόλα Groq και δοκιμάστε ξανά.",
                 "model_unavailable": "Το επιλεγμένο μοντέλο δεν είναι πλέον διαθέσιμο για αυτή την υπηρεσία. Ξεκινήστε ξανά τη διαμόρφωση και επιλέξτε ένα διαθέσιμο μοντέλο."
             },
+            "error": {
+                "invalid_response_format": "Μη έγκυρη μορφή απάντησης.",
+                "invalid_sample_rate": "Invalid sample rate.",
+                "invalid_ogg_sample_rate": "Υποστηριζόμενοι ρυθμοί δειγματοληψίας OGG (Hz) — 8000, 16000, 24000, 48000. Για να διαγράψετε τον ρυθμό που έχει κληρονομηθεί, επιλέξτε «Χρήση προεπιλεγμένου ρυθμού δειγματοληψίας».",
+                "invalid_speed": "Invalid speed.",
+                "invalid_vocal_directions": "Default vocal directions must be a single word.",
+                "invalid_voice": "Η επιλεγμένη φωνή δεν είναι διαθέσιμη για το επιλεγμένο μοντέλο.",
+                "select_voice_for_model": "Επιλέξτε μια φωνή για το επιλεγμένο μοντέλο.",
+                "ffmpeg_required": "Εγκαταστήστε το ffmpeg για να ενεργοποιήσετε αυτήν την επιλογή."
+            },
             "step": {
                 "text_to_speech": {
                     "title": "Μετατροπή κειμένου σε ομιλία",
@@ -218,7 +234,9 @@
                         "protect_free_tier": "Προστασία Ελεύθερου Επιπέδου",
                         "response_format": "Playback format",
                         "sample_rate": "Sample rate",
-                        "speed": "Speed"
+                        "speed": "Speed",
+                        "reset_sample_rate": "Χρήση προεπιλεγμένου ρυθμού δειγματοληψίας",
+                        "reset_speed": "Χρήση προεπιλεγμένης ταχύτητας"
                     },
                     "data_description": {
                         "name": "Ένα φιλικό όνομα για αυτήν την υπηρεσία μετατροπής κειμένου σε ομιλία.",
@@ -253,13 +271,15 @@
                         "name": "Όνομα",
                         "model": "Μοντέλο",
                         "system_prompt": "Ερώτηση συστήματος",
-                        "protect_free_tier": "Προστασία Ελεύθερου Επιπέδου"
+                        "protect_free_tier": "Προστασία Ελεύθερου Επιπέδου",
+                        "prompt_caching": "Τοπική κρυφή μνήμη απόκρισης"
                     },
                     "data_description": {
                         "name": "Ένα φιλικό όνομα για αυτήν την υπηρεσία αναγνώρισης εικόνας.",
                         "model": "Το μοντέλο όρασης Groq που χρησιμοποιείται για την επιθεώρηση εικόνων.",
                         "system_prompt": "Προαιρετικές οδηγίες που καθοδηγούν τον τρόπο με τον οποίο απαντώνται οι ερωτήσεις εικόνων.",
-                        "protect_free_tier": "Όταν το Groq αναφέρει ότι αυτή η υπηρεσία έχει συμπληρώσει ένα όριο αιτήματος ή διακριτικού, το Home Assistant διακόπτει μόνο αυτήν την υπηρεσία μέχρι τον χρόνο επαναφοράς του Groq πριν στείλει περισσότερα αιτήματα."
+                        "protect_free_tier": "Όταν το Groq αναφέρει ότι αυτή η υπηρεσία έχει συμπληρώσει ένα όριο αιτήματος ή διακριτικού, το Home Assistant διακόπτει μόνο αυτήν την υπηρεσία μέχρι τον χρόνο επαναφοράς του Groq πριν στείλει περισσότερα αιτήματα.",
+                        "prompt_caching": "Επαναχρησιμοποίηση τοπικά αποθηκευμένων απαντήσεων για την ίδια εικόνα και οδηγία."
                     }
                 }
             }
@@ -434,7 +454,7 @@
             "message": "The Groq API request failed"
         },
         "invalid_api_response": {
-            "message": "Groq returned an invalid response"
+            "message": "Το Groq επέστρεψε μη έγκυρη απάντηση"
         },
         "rate_limit_exceeded": {
             "message": "Groq’s rate limit was exceeded; try again later"
@@ -489,6 +509,21 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "unsupported_browser_search_model": {
+            "message": "Η αναζήτηση στον ιστό απαιτεί υποστηριζόμενο μοντέλο GPT-OSS."
+        },
+        "browser_search_structured_output": {
+            "message": "Η αναζήτηση στον ιστό δεν μπορεί να συνδυαστεί με δομημένη έξοδο."
+        },
+        "invalid_sampling_option": {
+            "message": "Διορθώστε ή επαναφέρετε την αποθηκευμένη επιλογή {option} του Groq."
+        },
+        "invalid_chat_response_format": {
+            "message": "Ορίστε ως τιμή του response_format μια συμβολοσειρά ή ένα αντικείμενο με μη κενό πεδίο type."
+        },
+        "registry_conflict": {
+            "message": "Ένα αναγνωριστικό οντότητας ή συσκευής του Groq ανήκει ήδη σε άλλη υπηρεσία. Επιλύστε τη διένεξη στο μητρώο πριν επαναφορτώσετε αυτόν τον λογαριασμό."
         },
         "structured_incompatible": {
             "message": "Οι απαντήσεις βάσει σχήματος JSON δεν συνδυάζονται με ροή δεδομένων ή εργαλεία."
@@ -883,6 +918,14 @@
             "options": {
                 "word": "Λέξη",
                 "segment": "Τμήμα"
+            }
+        },
+        "reset_options": {
+            "options": {
+                "max_tokens": "Μέγιστος αριθμός token εξόδου",
+                "seed": "Seed",
+                "top_p": "Top P",
+                "stop": "Ακολουθίες διακοπής"
             }
         }
     }

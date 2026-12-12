@@ -16,6 +16,19 @@ owns one shared `GroqApiClient`, model/feature registries, cooldown tracking,
 response cache and indexed service configuration. Services select their target by
 subentry identity; account actions select the config entry. Entity/device IDs are
 stable and associated with the matching HA config subentry.
+
+The physical subentry ID keys usage, local responses and action selectors.
+Actions try that ID first, then a unique legacy alias, then a unique display
+name. Setup updates registry identifiers owned by the corresponding subentry
+before it adds entities. It moves chained identifiers in dependency order and
+breaks a swap with a temporary ID. Existing entity IDs and device records stay
+in place. If an identifier still belongs to a different service, setup stops
+before Home Assistant can reassign that record during entity registration.
+Concurrent account setups reserve their entity IDs until platform registration
+finishes and release the reservations even if setup fails or is cancelled.
+Repair reconciliation also checks historical aliases and null IDs
+so previous dismissals remain attached to the original service.
+
 The runtime also shares the entry's tool-slot pool across reloads. The client
 retains the pool while its tools are active. The tool admission module controls
 how slots are acquired and released.
@@ -26,6 +39,10 @@ explicit false or empty selection is different from an omitted field. Clearing
 Assist's selected API disables that control capability while preserving hidden
 advanced settings. A blank account API-key submission preserves effective
 credentials and unrelated options.
+
+Resetting a service option clears matching saved request body fields, including
+both completion token aliases. When an older account would otherwise restore
+the setting, the service keeps an explicit null to suppress inheritance.
 
 Legacy account-level TTS settings remain supported. Entry minor version 2 migrates
 legacy stable identifiers using HA's immutable data mapping contract, without

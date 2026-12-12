@@ -47,36 +47,25 @@
             "wrong_api_key": "Ongeldige API-sleutel. Voer een geldige API-sleutel in.",
             "invalid_url": "Ongeldige URL. Voer een geldige URL in.",
             "invalid_enabled_features": "Een of meer geselecteerde functies worden niet ondersteund.",
-            "invalid_response_format": "Invalid response format.",
-            "invalid_sample_rate": "Invalid sample rate.",
-            "invalid_speed": "Invalid speed.",
-            "invalid_vocal_directions": "Default vocal directions must be a single word.",
-            "unsupported_reasoning_model": "Het geselecteerde model ondersteunt geen redeneeropties.",
-            "unsupported_prompt_caching_model": "Het geselecteerde model ondersteunt geen lokale responscaching.",
-            "unsupported_structured_outputs_model": "Het geselecteerde model ondersteunt geen gestructureerde uitvoer.",
-            "invalid_request_body_options": "Additional request body options must be a JSON object.",
-            "reserved_request_body_option": "Extra opties voor de hoofdtekst van verzoeken kunnen het model, de berichten of de stream niet overschrijven. Gebruik in plaats daarvan de speciale velden.",
-            "max_completion_tokens_exceeded": "Het geselecteerde model ondersteunt niet zoveel maximale voltooiingstokens.",
-            "invalid_voice": "De geselecteerde voice is niet beschikbaar voor het geselecteerde model.",
-            "select_voice_for_model": "Selecteer een stem voor het geselecteerde model.",
             "required": "Dit veld is verplicht.",
             "unknown": "Onverwachte fout bij het valideren van de API-sleutel. Probeer het opnieuw.",
-            "unknown_error": "Onverwachte fout — probeer het opnieuw.",
-            "ffmpeg_required": "Installeer ffmpeg om deze optie in te schakelen.",
-            "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
-            "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
-            "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
-            "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
-            "invalid_reasoning_effort": "Kies een redeneerniveau dat het model ondersteunt of verwijder reasoning_effort uit de geavanceerde aanvraagopties."
+            "unknown_error": "Onverwachte fout — probeer het opnieuw."
         }
     },
     "options": {
+        "error": {
+            "cannot_connect": "Kan geen verbinding maken met Groq. Controleer uw netwerkverbinding en probeer het opnieuw.",
+            "duplicate_api_key": "Een ander Groq-account gebruikt deze API-sleutel al.",
+            "invalid_auth": "Ongeldige Groq API-sleutel. Voer een geldige sleutel in.",
+            "unknown": "Onverwachte fout bij het valideren van de API-sleutel. Probeer het opnieuw."
+        },
         "step": {
             "init": {
                 "title": "Groq-opties configureren",
                 "data": {
-                    "api_key": "Groq API-toets"
+                    "api_key": "Groq API-toets",
+                    "reset_sample_rate": "Standaard samplefrequentie gebruiken",
+                    "reset_speed": "Standaardsnelheid gebruiken"
                 },
                 "data_description": {
                     "api_key": "Optionele vervangende API-sleutel voor dit Groq-account."
@@ -96,6 +85,21 @@
                 "no_compatible_models": "Dit Groq-account heeft geen actieve modellen die bij deze dienst passen. Controleer de modeltoegang in de Groq-console en probeer het opnieuw.",
                 "model_unavailable": "Het geselecteerde model is niet meer beschikbaar voor deze dienst. Start de configuratie opnieuw en kies een beschikbaar model."
             },
+            "error": {
+                "invalid_response_format": "Ongeldige antwoordindeling.",
+                "unsupported_reasoning_model": "Het geselecteerde model ondersteunt geen redeneeropties.",
+                "unsupported_prompt_caching_model": "Het geselecteerde model ondersteunt geen lokale responscaching.",
+                "unsupported_structured_outputs_model": "Het geselecteerde model ondersteunt geen gestructureerde uitvoer.",
+                "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
+                "invalid_request_body_options": "Additional request body options must be a JSON object.",
+                "reserved_request_body_option": "Extra opties voor de hoofdtekst van verzoeken kunnen het model, de berichten of de stream niet overschrijven. Gebruik in plaats daarvan de speciale velden.",
+                "max_completion_tokens_exceeded": "Het geselecteerde model ondersteunt niet zoveel maximale voltooiingstokens.",
+                "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
+                "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
+                "unsupported_browser_search_model": "Voor zoeken op internet is een ondersteund GPT-OSS-model vereist.",
+                "browser_search_structured_output": "Zoeken op internet kan niet worden gecombineerd met gestructureerde antwoorden.",
+                "invalid_reasoning_effort": "Kies een redeneerniveau dat het model ondersteunt of verwijder reasoning_effort uit de geavanceerde aanvraagopties."
+            },
             "step": {
                 "text_generation": {
                     "title": "Tekst genereren",
@@ -105,6 +109,7 @@
                         "model": "Model",
                         "system_prompt": "Systeemprompt",
                         "temperature": "Temperatuur",
+                        "reset_temperature": "Standaardtemperatuur gebruiken",
                         "advanced_options": "Aanvullende verzoekopties configureren",
                         "protect_free_tier": "Gratis Tier-bescherming",
                         "llm_hass_api": "Home Assistant LLM API"
@@ -122,10 +127,10 @@
                 "text_generation_advanced": {
                     "title": "Aanvullende opties voor tekstgeneratie",
                     "data": {
-                        "max_tokens": "Max. voltooiingstokens",
+                        "max_tokens": "Maximaal aantal uitvoertokens",
                         "top_p": "Top P",
                         "stop": "Stopsequenties",
-                        "seed": "Zaad",
+                        "seed": "Seed",
                         "service_tier": "Serviceniveau",
                         "stream": "Stream Assist-reacties",
                         "reasoning_effort": "Redeneringsinspanning",
@@ -137,7 +142,8 @@
                         "schema": "JSON schema",
                         "strict": "Strikte schemamodus",
                         "request_body_options": "Extra verzoekopbouwopties",
-                        "browser_search": "Browser search"
+                        "browser_search": "Browser search",
+                        "reset_options": "Standaardwaarden herstellen voor"
                     },
                     "data_description": {
                         "max_tokens": "Beperkt het aantal tokens dat Groq in het antwoord mag genereren.",
@@ -205,6 +211,16 @@
                 "no_compatible_models": "Dit Groq-account heeft geen actieve modellen die bij deze dienst passen. Controleer de modeltoegang in de Groq-console en probeer het opnieuw.",
                 "model_unavailable": "Het geselecteerde model is niet meer beschikbaar voor deze dienst. Start de configuratie opnieuw en kies een beschikbaar model."
             },
+            "error": {
+                "invalid_response_format": "Ongeldige antwoordindeling.",
+                "invalid_sample_rate": "Invalid sample rate.",
+                "invalid_ogg_sample_rate": "Ondersteunde samplefrequenties voor OGG (Hz) — 8000, 16000, 24000, 48000. Selecteer ‘Standaard samplefrequentie gebruiken’ om de overgenomen samplefrequentie te wissen.",
+                "invalid_speed": "Invalid speed.",
+                "invalid_vocal_directions": "Default vocal directions must be a single word.",
+                "invalid_voice": "De geselecteerde voice is niet beschikbaar voor het geselecteerde model.",
+                "select_voice_for_model": "Selecteer een stem voor het geselecteerde model.",
+                "ffmpeg_required": "Installeer ffmpeg om deze optie in te schakelen."
+            },
             "step": {
                 "text_to_speech": {
                     "title": "Tekst-naar-spraak",
@@ -218,7 +234,9 @@
                         "protect_free_tier": "Gratis Tier-bescherming",
                         "response_format": "Playback format",
                         "sample_rate": "Sample rate",
-                        "speed": "Speed"
+                        "speed": "Speed",
+                        "reset_sample_rate": "Standaard samplefrequentie gebruiken",
+                        "reset_speed": "Standaardsnelheid gebruiken"
                     },
                     "data_description": {
                         "name": "Een beschrijvende naam voor deze tekst-naar-spraak-service-instantie.",
@@ -253,13 +271,15 @@
                         "name": "Naam",
                         "model": "Model",
                         "system_prompt": "Systeemprompt",
-                        "protect_free_tier": "Gratis Tier-bescherming"
+                        "protect_free_tier": "Gratis Tier-bescherming",
+                        "prompt_caching": "Lokale antwoordcache"
                     },
                     "data_description": {
                         "name": "Een beschrijvende naam voor dit exemplaar van de Image Recognition-service.",
                         "model": "Het Groq vision-model dat wordt gebruikt om afbeeldingen te inspecteren.",
                         "system_prompt": "Optionele instructies die aangeven hoe afbeeldingsvragen worden beantwoord.",
-                        "protect_free_tier": "Wanneer Groq meldt dat deze service een verzoek- of tokenlimiet heeft bereikt, pauzeert Home Assistant alleen deze service tot de resettijd van Groq voordat er meer verzoeken worden verzonden."
+                        "protect_free_tier": "Wanneer Groq meldt dat deze service een verzoek- of tokenlimiet heeft bereikt, pauzeert Home Assistant alleen deze service tot de resettijd van Groq voordat er meer verzoeken worden verzonden.",
+                        "prompt_caching": "Gebruik lokaal opgeslagen antwoorden opnieuw bij dezelfde afbeelding en instructie."
                     }
                 }
             }
@@ -434,7 +454,7 @@
             "message": "The Groq API request failed"
         },
         "invalid_api_response": {
-            "message": "Groq returned an invalid response"
+            "message": "Groq heeft een ongeldig antwoord geretourneerd"
         },
         "rate_limit_exceeded": {
             "message": "Groq’s rate limit was exceeded; try again later"
@@ -489,6 +509,21 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "unsupported_browser_search_model": {
+            "message": "Voor zoeken op internet is een ondersteund GPT-OSS-model vereist."
+        },
+        "browser_search_structured_output": {
+            "message": "Zoeken op internet kan niet worden gecombineerd met gestructureerde antwoorden."
+        },
+        "invalid_sampling_option": {
+            "message": "Corrigeer de opgeslagen Groq-optie {option} of stel deze opnieuw in."
+        },
+        "invalid_chat_response_format": {
+            "message": "Stel response_format in op een tekenreeks of een object waarin het veld type niet leeg is."
+        },
+        "registry_conflict": {
+            "message": "Een entiteits-ID of apparaat-ID van Groq hoort al bij een andere dienst. Los het conflict in het register op voordat je dit account opnieuw laadt."
         },
         "structured_incompatible": {
             "message": "Antwoorden volgens een JSON-schema kunnen niet worden gecombineerd met streaming of hulpmiddelen."
@@ -883,6 +918,14 @@
             "options": {
                 "word": "Woord",
                 "segment": "Segment"
+            }
+        },
+        "reset_options": {
+            "options": {
+                "max_tokens": "Maximaal aantal uitvoertokens",
+                "seed": "Seed",
+                "top_p": "Top P",
+                "stop": "Stopsequenties"
             }
         }
     }

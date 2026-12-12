@@ -161,7 +161,6 @@ from custom_components.groq.services import (
     _audio_from_media_source,
     _cache_key,
     _cached_response,
-    _coerce_completion_tokens,
     _ensure_completion_token_limit,
     _entry_from_call,
     _entry_from_service_id,
@@ -189,8 +188,12 @@ from custom_components.groq.services import (
 )
 from custom_components.groq.stt import GroqSTTEntity
 from custom_components.groq.stt import async_setup_entry as stt_setup
-from custom_components.groq.subentries import service_data_by_type
+from custom_components.groq.subentries import (
+    service_data_by_type,
+    service_data_for_type,
+)
 from custom_components.groq.text_generation import (
+    coerce_completion_tokens,
     entry_value,
     selector_to_json_schema,
     service_compound_builtin_tools,
@@ -645,6 +648,8 @@ async def test_service_descriptions_include_dynamic_groq_service_options(monkeyp
         }
     ]
     entry.state = ConfigEntryState.SETUP_IN_PROGRESS
+    assert not _service_options(hass, FEATURE_IMAGE_RECOGNITION)
+    entry.runtime_data = build_runtime(hass, entry)
     assert _service_options(hass, FEATURE_IMAGE_RECOGNITION) == [
         {
             "label": "Primary Groq - Driveway Vision (meta-llama/llama-4-scout-17b-16e-instruct)",
@@ -990,6 +995,45 @@ def test_selected_llm_api_narrows_framework_values() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("speech_in_list", [True, False])
+@pytest.mark.parametrize("explicit_chat", [True, False])
+@pytest.mark.parametrize(
+    ("speech_task", "modality"),
+    [
+        (GroqCapability.SPEECH_TO_TEXT, "output_modalities"),
+        (GroqCapability.TEXT_TO_SPEECH, "input_modalities"),
+    ],
+)
+async def test_hydration_respects_explicit_speech_metadata(
+    speech_in_list, explicit_chat, speech_task, modality
+):
+    """A sparse companion row cannot add inferred chat to a speech model."""
+    speech = {"capabilities": [speech_task.value]}
+    companion = {modality: ["text"]}
+    if explicit_chat:
+        companion["capabilities"] = ["chat"]
+    listed, detail = (speech, companion) if speech_in_list else (companion, speech)
+    client = GroqApiClient(
+        DummyHass(),
+        api_key="key",
+        session=DummySession(
+            [
+                JsonResponse(200, {"data": [{"id": "custom-model", **listed}]}),
+                JsonResponse(
+                    200, {"id": "custom-model", "context_window": 100, **detail}
+                ),
+            ]
+        ),
+    )
+    (model,) = await client.async_list_models(hydrate=True)
+    expected = {speech_task}
+    if explicit_chat:
+        expected.add(GroqCapability.TEXT_GENERATION)
+    assert model.capabilities == expected
+    assert model.context_window == 100
+
+
+@pytest.mark.asyncio
 async def test_api_client_hydrates_model_limits():
     client = GroqApiClient(
         DummyHass(),
@@ -1256,11 +1300,12 @@ def test_const_errors_features_cache_and_rate_limit_helpers():
         "vision": SimpleNamespace(data={CONF_SERVICE_TYPE: FEATURE_IMAGE_RECOGNITION})
     }
     assert enabled_features_from_entry(entry) == [FEATURE_IMAGE_RECOGNITION]
-    assert (
-        _requested_max_completion_tokens(
-            {"request_body_options": {"max_completion_tokens": ["not", "scalar"]}}
-        )
-        == []
+    assert _requested_max_completion_tokens(
+        {"request_body_options": {"max_completion_tokens": ["not", "scalar"]}}
+    ) == ("request_body_options", None)
+    assert _requested_max_completion_tokens({"max_tokens": "bad"}) == (
+        "max_tokens",
+        None,
     )
     entry.data = {"url": "u", "model": "m", "voice": "v"}
     entry.subentries = {}
@@ -1869,7 +1914,8 @@ def test_flow_schema_and_text_generation_helpers_cover_branches():
         registry,
     )
     assert validate_text_generation_input({"reasoning_effort": "low"}, registry) == {}
-    assert _coerce_completion_tokens("not-a-number") is None
+    assert coerce_completion_tokens("not-a-number") is None
+    assert coerce_completion_tokens(float("inf")) is None
     _ensure_completion_token_limit(
         SimpleNamespace(model_registry=registry),
         TextGenerationRequest(prompt="p", model="unknown-model", max_tokens=999999),
@@ -1965,7 +2011,7 @@ def test_flow_schema_and_text_generation_helpers_cover_branches():
         "strict": True,
     }
     assert entry_value(entry, {}, "missing", "fallback") == "fallback"
-    assert text_generation_module.text_generation_service_data(entry) == []
+    assert service_data_for_type(entry, FEATURE_TEXT_GENERATION) == []
     assert text_generation_module.service_name(entry, {}) == "Groq"
     assert text_generation_module.service_model(entry, {}) == "openai/gpt-oss-20b"
     assert text_generation_module.service_system_prompt(entry, {"system_prompt": ""})
@@ -2795,17 +2841,25 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
             service_call({ATTR_SERVICE_ID: "missing"}),
             "text_generation",
         )
-    assert _request_options({"include_reasoning": True})["include_reasoning"] is True
-    assert _request_options({"model": "groq/compound"})["compound_builtin_tools"] == []
+    assert (
+        _request_options(entry, {"include_reasoning": True})["include_reasoning"]
+        is True
+    )
+    assert (
+        _request_options(entry, {"model": "groq/compound"})["compound_builtin_tools"]
+        == []
+    )
     assert _request_options(
+        entry,
         {
             "model": "groq/compound",
             "request_body_options": {
                 "compound_custom": {"tools": {"enabled_tools": ["web_search"]}}
             },
-        }
+        },
     )["compound_builtin_tools"] == ["web_search"]
     assert _request_options(
+        entry,
         {},
         {
             "model": "groq/compound",
@@ -2828,6 +2882,7 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
     )
     assert (
         _request_options(
+            entry,
             {"model": "custom/compound"},
             {},
             custom_compound_registry,
@@ -2835,7 +2890,9 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
         == []
     )
     assert (
-        _request_options({"model": "llama-3.1-8b-instant"})["compound_builtin_tools"]
+        _request_options(entry, {"model": "llama-3.1-8b-instant"})[
+            "compound_builtin_tools"
+        ]
         is None
     )
 
@@ -3811,6 +3868,8 @@ async def test_ai_task_and_conversation_setup_properties():
     assert ai_subentry_ids == ["text-id"]
 
     del entry.subentries["unsupported-text"]
+    entry.runtime_data = build_runtime(DummyHass(), entry)
+    entry.runtime_data.client = runtime.client
     conversation_entities = []
     conversation_subentry_ids = []
 

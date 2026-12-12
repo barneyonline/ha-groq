@@ -47,36 +47,25 @@
             "wrong_api_key": "Neteisingas API raktas. Įveskite galiojantį API raktą.",
             "invalid_url": "Netinkamas URL. Įveskite tinkamą URL.",
             "invalid_enabled_features": "Viena ar daugiau pasirinktų funkcijų nepalaikomos.",
-            "invalid_response_format": "Invalid response format.",
-            "invalid_sample_rate": "Invalid sample rate.",
-            "invalid_speed": "Invalid speed.",
-            "invalid_vocal_directions": "Default vocal directions must be a single word.",
-            "unsupported_reasoning_model": "Pasirinktas modelis nepalaiko samprotavimo parinkčių.",
-            "unsupported_prompt_caching_model": "Pasirinktas modelis nepalaiko vietinio atsakymų kaupimo talpykloje.",
-            "unsupported_structured_outputs_model": "Pasirinktas modelis nepalaiko struktūrinių išėjimų.",
-            "invalid_request_body_options": "Additional request body options must be a JSON object.",
-            "reserved_request_body_option": "Papildomos užklausos turinio parinktys negali nepaisyti modelio, pranešimų ar srauto. Vietoj to naudokite tam skirtus laukus.",
-            "max_completion_tokens_exceeded": "Pasirinktas modelis nepalaiko tiek daug maksimalaus užbaigimo žetonų.",
-            "invalid_voice": "Pasirinktas balsas nepasiekiamas pasirinktam modeliui.",
-            "select_voice_for_model": "Pasirinkite balsą pasirinktam modeliui.",
             "required": "Šis laukas yra būtinas.",
             "unknown": "Netikėta klaida tikrinant API raktą. Bandykite dar kartą.",
-            "unknown_error": "Netikėta klaida – bandykite dar kartą.",
-            "ffmpeg_required": "Įdiekite ffmpeg, kad įjungtumėte šią parinktį.",
-            "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
-            "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
-            "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
-            "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
-            "invalid_reasoning_effort": "Pasirinkite modelio palaikomą samprotavimo lygį arba pašalinkite reasoning_effort iš išplėstinių užklausos parinkčių."
+            "unknown_error": "Netikėta klaida – bandykite dar kartą."
         }
     },
     "options": {
+        "error": {
+            "cannot_connect": "Nepavyko prisijungti prie Groq. Patikrinkite tinklo ryšį ir bandykite dar kartą.",
+            "duplicate_api_key": "Kitoje Groq paskyroje jau naudojamas šis API raktas.",
+            "invalid_auth": "Neteisingas Groq API raktas. Įveskite galiojantį raktą.",
+            "unknown": "Netikėta klaida tikrinant API raktą. Bandykite dar kartą."
+        },
         "step": {
             "init": {
                 "title": "Konfigūruokite Groq parinktis",
                 "data": {
-                    "api_key": "Groq API raktas"
+                    "api_key": "Groq API raktas",
+                    "reset_sample_rate": "Naudoti numatytąjį diskretizavimo dažnį",
+                    "reset_speed": "Naudoti numatytąjį greitį"
                 },
                 "data_description": {
                     "api_key": "Pasirenkamas šios Groq paskyros pakaitinis API raktas."
@@ -96,6 +85,21 @@
                 "no_compatible_models": "Šioje Groq paskyroje nėra aktyvių modelių, suderinamų su šia paslauga. Patikrinkite modelių prieigą Groq konsolėje ir bandykite dar kartą.",
                 "model_unavailable": "Pasirinktas modelis šiai paslaugai nebepasiekiamas. Pradėkite konfigūravimą iš naujo ir pasirinkite pasiekiamą modelį."
             },
+            "error": {
+                "invalid_response_format": "Netinkamas atsakymo formatas.",
+                "unsupported_reasoning_model": "Pasirinktas modelis nepalaiko samprotavimo parinkčių.",
+                "unsupported_prompt_caching_model": "Pasirinktas modelis nepalaiko vietinio atsakymų kaupimo talpykloje.",
+                "unsupported_structured_outputs_model": "Pasirinktas modelis nepalaiko struktūrinių išėjimų.",
+                "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
+                "invalid_request_body_options": "Additional request body options must be a JSON object.",
+                "reserved_request_body_option": "Papildomos užklausos turinio parinktys negali nepaisyti modelio, pranešimų ar srauto. Vietoj to naudokite tam skirtus laukus.",
+                "max_completion_tokens_exceeded": "Pasirinktas modelis nepalaiko tiek daug maksimalaus užbaigimo žetonų.",
+                "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
+                "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
+                "unsupported_browser_search_model": "Paieškai internete reikia palaikomo GPT-OSS modelio.",
+                "browser_search_structured_output": "Paieškos internete negalima derinti su struktūrizuotais atsakymais.",
+                "invalid_reasoning_effort": "Pasirinkite modelio palaikomą samprotavimo lygį arba pašalinkite reasoning_effort iš išplėstinių užklausos parinkčių."
+            },
             "step": {
                 "text_generation": {
                     "title": "Teksto generavimas",
@@ -105,6 +109,7 @@
                         "model": "Modelis",
                         "system_prompt": "Sistemos raginimas",
                         "temperature": "Temperatūra",
+                        "reset_temperature": "Naudoti numatytąją temperatūrą",
                         "advanced_options": "Konfigūruokite papildomas užklausos parinktis",
                         "protect_free_tier": "Laisvos pakopos apsauga",
                         "llm_hass_api": "Home Assistant LLM API"
@@ -122,10 +127,10 @@
                 "text_generation_advanced": {
                     "title": "Papildomos teksto generavimo parinktys",
                     "data": {
-                        "max_tokens": "Maksimalus užbaigimo žetonų skaičius",
-                        "top_p": "Į viršų P",
-                        "stop": "Sustabdyti sekas",
-                        "seed": "Sėkla",
+                        "max_tokens": "Didžiausias išvesties žetonų skaičius",
+                        "top_p": "Top P",
+                        "stop": "Stabdymo sekos",
+                        "seed": "Seed",
                         "service_tier": "Paslaugų lygis",
                         "stream": "Perduokite Assist atsakymus",
                         "reasoning_effort": "Samprotavimo pastangos",
@@ -137,7 +142,8 @@
                         "schema": "JSON schema",
                         "strict": "Griežtas schemos režimas",
                         "request_body_options": "Papildomos užklausos turinio parinktys",
-                        "browser_search": "Browser search"
+                        "browser_search": "Browser search",
+                        "reset_options": "Atkurti šių nustatymų numatytąsias reikšmes"
                     },
                     "data_description": {
                         "max_tokens": "Apriboja žetonų, kuriuos Groq gali generuoti atsakyme, skaičių.",
@@ -205,6 +211,16 @@
                 "no_compatible_models": "Šioje Groq paskyroje nėra aktyvių modelių, suderinamų su šia paslauga. Patikrinkite modelių prieigą Groq konsolėje ir bandykite dar kartą.",
                 "model_unavailable": "Pasirinktas modelis šiai paslaugai nebepasiekiamas. Pradėkite konfigūravimą iš naujo ir pasirinkite pasiekiamą modelį."
             },
+            "error": {
+                "invalid_response_format": "Netinkamas atsakymo formatas.",
+                "invalid_sample_rate": "Invalid sample rate.",
+                "invalid_ogg_sample_rate": "Palaikomi OGG diskretizavimo dažniai (Hz) — 8000, 16000, 24000, 48000. Norėdami pašalinti paveldėtą dažnį, pasirinkite „Naudoti numatytąjį diskretizavimo dažnį“.",
+                "invalid_speed": "Invalid speed.",
+                "invalid_vocal_directions": "Default vocal directions must be a single word.",
+                "invalid_voice": "Pasirinktas balsas nepasiekiamas pasirinktam modeliui.",
+                "select_voice_for_model": "Pasirinkite balsą pasirinktam modeliui.",
+                "ffmpeg_required": "Įdiekite ffmpeg, kad įjungtumėte šią parinktį."
+            },
             "step": {
                 "text_to_speech": {
                     "title": "Tekstas į kalbą",
@@ -218,7 +234,9 @@
                         "protect_free_tier": "Laisvos pakopos apsauga",
                         "response_format": "Playback format",
                         "sample_rate": "Sample rate",
-                        "speed": "Speed"
+                        "speed": "Speed",
+                        "reset_sample_rate": "Naudoti numatytąjį diskretizavimo dažnį",
+                        "reset_speed": "Naudoti numatytąjį greitį"
                     },
                     "data_description": {
                         "name": "Patogus šio teksto į kalbą paslaugos egzemplioriaus pavadinimas.",
@@ -253,13 +271,15 @@
                         "name": "Vardas",
                         "model": "Modelis",
                         "system_prompt": "Sistemos raginimas",
-                        "protect_free_tier": "Laisvos pakopos apsauga"
+                        "protect_free_tier": "Laisvos pakopos apsauga",
+                        "prompt_caching": "Vietinė atsakymų talpykla"
                     },
                     "data_description": {
                         "name": "Patogus šio vaizdo atpažinimo paslaugos egzemplioriaus pavadinimas.",
                         "model": "Groq regėjimo modelis, naudojamas vaizdams tikrinti.",
                         "system_prompt": "Pasirenkamos instrukcijos, kaip atsakyti į klausimus apie vaizdą.",
-                        "protect_free_tier": "Kai Groq praneša, kad ši paslauga pasiekė užklausų arba prieigos raktų limitą, Home Assistant pristabdo tik šią paslaugą iki Groq nustatymo iš naujo laiko, prieš išsiųsdama daugiau užklausų."
+                        "protect_free_tier": "Kai Groq praneša, kad ši paslauga pasiekė užklausų arba prieigos raktų limitą, Home Assistant pristabdo tik šią paslaugą iki Groq nustatymo iš naujo laiko, prieš išsiųsdama daugiau užklausų.",
+                        "prompt_caching": "Tai pačiai nuotraukai ir užklausai pakartotinai naudoti vietoje išsaugotus atsakymus."
                     }
                 }
             }
@@ -434,7 +454,7 @@
             "message": "The Groq API request failed"
         },
         "invalid_api_response": {
-            "message": "Groq returned an invalid response"
+            "message": "„Groq“ grąžino netinkamą atsakymą"
         },
         "rate_limit_exceeded": {
             "message": "Groq’s rate limit was exceeded; try again later"
@@ -489,6 +509,21 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "unsupported_browser_search_model": {
+            "message": "Paieškai internete reikia palaikomo GPT-OSS modelio."
+        },
+        "browser_search_structured_output": {
+            "message": "Paieškos internete negalima derinti su struktūrizuotais atsakymais."
+        },
+        "invalid_sampling_option": {
+            "message": "Pataisykite arba iš naujo nustatykite išsaugotą „Groq“ parinktį {option}."
+        },
+        "invalid_chat_response_format": {
+            "message": "Kaip response_format reikšmę nurodykite eilutę arba objektą, kurio laukas type nėra tuščias."
+        },
+        "registry_conflict": {
+            "message": "„Groq“ esybės arba įrenginio ID jau priklauso kitai paslaugai. Prieš iš naujo įkeldami šią paskyrą, išspręskite konfliktą registre."
         },
         "structured_incompatible": {
             "message": "Atsakymų pagal JSON schemą negalima derinti su srautiniu perdavimu ar įrankiais."
@@ -883,6 +918,14 @@
             "options": {
                 "word": "Žodis",
                 "segment": "Atkarpa"
+            }
+        },
+        "reset_options": {
+            "options": {
+                "max_tokens": "Didžiausias išvesties žetonų skaičius",
+                "seed": "Seed",
+                "top_p": "Top P",
+                "stop": "Stabdymo sekos"
             }
         }
     }

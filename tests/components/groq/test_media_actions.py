@@ -4,11 +4,13 @@ import io
 import json
 import wave
 from base64 import b64decode
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.components import camera
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.selector import MediaSelector
 from homeassistant.setup import async_setup_component
 
 from custom_components.groq.const import QWEN_VISION_MODEL
@@ -61,7 +63,7 @@ class MediaSession(LifecycleSession):
             return DummyResponse(
                 200, {}, {"model": QWEN_VISION_MODEL, "choices": [{"message": message}]}
             )
-        assert url.endswith("/audio/transcriptions")
+        assert url.endswith(("/audio/transcriptions", "/audio/translations"))
         self.uploads.append(
             {field["name"]: value for field, _, value in kwargs["data"]._fields}
         )
@@ -93,6 +95,51 @@ async def provider(hass):
         await hass.async_block_till_done()
         yield session
         assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("action", "kind"),
+    [
+        ("analyze_image", "image"),
+        ("extract_text_from_image", "image"),
+        ("transcribe_audio", "audio"),
+        ("translate_audio", "audio"),
+    ],
+)
+@pytest.mark.parametrize("picker", [False, True])
+async def test_media_source_actions(hass, provider, tmp_path, action, kind, picker):
+    """A picker selection and a YAML media ID resolve to the same local file."""
+    image = kind == "image"
+    path = tmp_path / ("door.png" if image else "speech.wav")
+    await hass.async_add_executor_job(
+        path.write_bytes, b64decode(PNG) if image else b"recording"
+    )
+    hass.config.allowlist_external_dirs.add(str(tmp_path))
+    media_id = f"media-source://media_source/local/{path.name}"
+    mime = "image/png" if image else "audio/wav"
+    selection = MediaSelector({"accept": [f"{kind}/*"]})(
+        {"media_content_id": media_id, "media_content_type": mime, "metadata": {}}
+    )
+    data = {
+        "service_id": "door" if image else "speech",
+        "prompt": "Describe",
+        f"{kind}_file": selection if picker else media_id,
+    }
+    with patch(
+        "custom_components.groq.services.async_resolve_media",
+        return_value=SimpleNamespace(path=path, mime_type=mime),
+    ) as resolve:
+        await hass.services.async_call(
+            "groq", action, data, blocking=True, return_response=True
+        )
+    resolve.assert_awaited_once_with(hass, media_id, None)
+    if image:
+        assert (
+            provider.chat[0]["messages"][-1]["content"][1]["image_url"]["url"]
+            == f"data:image/png;base64,{PNG}"
+        )
+    else:
+        assert provider.uploads[0]["file"] == b"recording"
 
 
 @pytest.mark.parametrize("option", [{"strict": True}, {"schema_name": "delivery"}])

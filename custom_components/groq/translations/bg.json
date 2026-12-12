@@ -47,36 +47,25 @@
             "wrong_api_key": "Невалиден API ключ. Моля, въведете валиден API ключ.",
             "invalid_url": "Невалиден URL. Моля, въведете валиден URL.",
             "invalid_enabled_features": "Една или повече избрани функции не се поддържат.",
-            "invalid_response_format": "Invalid response format.",
-            "invalid_sample_rate": "Invalid sample rate.",
-            "invalid_speed": "Invalid speed.",
-            "invalid_vocal_directions": "Default vocal directions must be a single word.",
-            "unsupported_reasoning_model": "Избраният модел не поддържа опции за разсъждение.",
-            "unsupported_prompt_caching_model": "Избраният модел не поддържа локално кеширане на отговорите.",
-            "unsupported_structured_outputs_model": "Избраният модел не поддържа структурирани изходи.",
-            "invalid_request_body_options": "Additional request body options must be a JSON object.",
-            "reserved_request_body_option": "Допълнителните опции на тялото на заявката не могат да заменят модел, съобщения или поток. Вместо това използвайте специалните полета.",
-            "max_completion_tokens_exceeded": "Избраният модел не поддържа толкова много максимални жетони за завършване.",
-            "invalid_voice": "Избраният глас не е наличен за избрания модел.",
-            "select_voice_for_model": "Изберете глас за избрания модел.",
             "required": "Това поле е задължително.",
             "unknown": "Неочаквана грешка при валидиране на ключа API. Моля, опитайте отново.",
-            "unknown_error": "Неочаквана грешка — моля, опитайте отново.",
-            "ffmpeg_required": "Инсталирайте ffmpeg, за да активирате тази опция.",
-            "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
-            "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
-            "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
-            "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
-            "invalid_reasoning_effort": "Изберете ниво на разсъждение, което моделът поддържа, или премахнете reasoning_effort от разширените опции за заявката."
+            "unknown_error": "Неочаквана грешка — моля, опитайте отново."
         }
     },
     "options": {
+        "error": {
+            "cannot_connect": "Не може да се свърже с Groq. Моля, проверете мрежовата си връзка и опитайте отново.",
+            "duplicate_api_key": "Друг Groq акаунт вече използва този API ключ.",
+            "invalid_auth": "Невалиден Groq API ключ. Моля, въведете валиден ключ.",
+            "unknown": "Неочаквана грешка при валидиране на ключа API. Моля, опитайте отново."
+        },
         "step": {
             "init": {
                 "title": "Конфигурирайте опциите на Groq",
                 "data": {
-                    "api_key": "Ключ Groq API"
+                    "api_key": "Ключ Groq API",
+                    "reset_sample_rate": "Използване на честотата на дискретизация по подразбиране",
+                    "reset_speed": "Използване на скоростта по подразбиране"
                 },
                 "data_description": {
                     "api_key": "Допълнителен резервен API ключ за този Groq акаунт."
@@ -96,6 +85,21 @@
                 "no_compatible_models": "Този акаунт в Groq няма активни модели, съвместими с тази услуга. Проверете достъпа до моделите в конзолата на Groq и опитайте отново.",
                 "model_unavailable": "Избраният модел вече не е наличен за тази услуга. Стартирайте настройката отново и изберете наличен модел."
             },
+            "error": {
+                "invalid_response_format": "Невалиден формат на отговора.",
+                "unsupported_reasoning_model": "Избраният модел не поддържа опции за разсъждение.",
+                "unsupported_prompt_caching_model": "Избраният модел не поддържа локално кеширане на отговорите.",
+                "unsupported_structured_outputs_model": "Избраният модел не поддържа структурирани изходи.",
+                "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
+                "invalid_request_body_options": "Additional request body options must be a JSON object.",
+                "reserved_request_body_option": "Допълнителните опции на тялото на заявката не могат да заменят модел, съобщения или поток. Вместо това използвайте специалните полета.",
+                "max_completion_tokens_exceeded": "Избраният модел не поддържа толкова много максимални жетони за завършване.",
+                "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
+                "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
+                "unsupported_browser_search_model": "За търсене в интернет е необходим поддържан модел GPT-OSS.",
+                "browser_search_structured_output": "Търсенето в интернет не може да се комбинира със структуриран отговор.",
+                "invalid_reasoning_effort": "Изберете ниво на разсъждение, което моделът поддържа, или премахнете reasoning_effort от разширените опции за заявката."
+            },
             "step": {
                 "text_generation": {
                     "title": "Генериране на текст",
@@ -105,6 +109,7 @@
                         "model": "Модел",
                         "system_prompt": "Системна подкана",
                         "temperature": "Температура",
+                        "reset_temperature": "Използване на температурата по подразбиране",
                         "advanced_options": "Конфигуриране на допълнителни опции за заявка",
                         "protect_free_tier": "Безплатна защита",
                         "llm_hass_api": "Home Assistant LLM API"
@@ -122,10 +127,10 @@
                 "text_generation_advanced": {
                     "title": "Допълнителни опции за генериране на текст",
                     "data": {
-                        "max_tokens": "Макс. токени за завършване",
-                        "top_p": "Топ П",
-                        "stop": "Спиране на последователности",
-                        "seed": "Семе",
+                        "max_tokens": "Максимален брой изходни токени",
+                        "top_p": "Top P",
+                        "stop": "Стоп последователности",
+                        "seed": "Seed",
                         "service_tier": "Ниво на обслужване",
                         "stream": "Поток Assist отговори",
                         "reasoning_effort": "Усилие за разсъждение",
@@ -137,7 +142,8 @@
                         "schema": "JSON schema",
                         "strict": "Режим на строга схема",
                         "request_body_options": "Допълнителни опции за тялото на заявката",
-                        "browser_search": "Browser search"
+                        "browser_search": "Browser search",
+                        "reset_options": "Възстановяване на стойностите по подразбиране за"
                     },
                     "data_description": {
                         "max_tokens": "Ограничава броя на токените, които Groq може да генерира в отговора.",
@@ -205,6 +211,16 @@
                 "no_compatible_models": "Този акаунт в Groq няма активни модели, съвместими с тази услуга. Проверете достъпа до моделите в конзолата на Groq и опитайте отново.",
                 "model_unavailable": "Избраният модел вече не е наличен за тази услуга. Стартирайте настройката отново и изберете наличен модел."
             },
+            "error": {
+                "invalid_response_format": "Невалиден формат на отговора.",
+                "invalid_sample_rate": "Invalid sample rate.",
+                "invalid_ogg_sample_rate": "Поддържани честоти на дискретизация за OGG (Hz) — 8000, 16000, 24000, 48000. За да изчистите наследената честота, изберете „Използване на честотата на дискретизация по подразбиране“.",
+                "invalid_speed": "Invalid speed.",
+                "invalid_vocal_directions": "Default vocal directions must be a single word.",
+                "invalid_voice": "Избраният глас не е наличен за избрания модел.",
+                "select_voice_for_model": "Изберете глас за избрания модел.",
+                "ffmpeg_required": "Инсталирайте ffmpeg, за да активирате тази опция."
+            },
             "step": {
                 "text_to_speech": {
                     "title": "Преобразуване на текст в реч",
@@ -218,7 +234,9 @@
                         "protect_free_tier": "Безплатна защита",
                         "response_format": "Playback format",
                         "sample_rate": "Sample rate",
-                        "speed": "Speed"
+                        "speed": "Speed",
+                        "reset_sample_rate": "Използване на честотата на дискретизация по подразбиране",
+                        "reset_speed": "Използване на скоростта по подразбиране"
                     },
                     "data_description": {
                         "name": "Удобно име за този екземпляр на услугата Text-to-Speech.",
@@ -253,13 +271,15 @@
                         "name": "Име",
                         "model": "Модел",
                         "system_prompt": "Системна подкана",
-                        "protect_free_tier": "Безплатна защита"
+                        "protect_free_tier": "Безплатна защита",
+                        "prompt_caching": "Локален кеш за отговори"
                     },
                     "data_description": {
                         "name": "Удобно име за този екземпляр на услугата за разпознаване на изображения.",
                         "model": "Визуалният модел Groq, използван за проверка на изображения.",
                         "system_prompt": "Незадължителни инструкции, които ръководят как се отговаря на въпросите за изображения.",
-                        "protect_free_tier": "Когато Groq съобщи, че тази услуга е достигнала лимит на заявка или токен, Home Assistant поставя на пауза само тази услуга до времето за нулиране на Groq, преди да изпрати още заявки."
+                        "protect_free_tier": "Когато Groq съобщи, че тази услуга е достигнала лимит на заявка или токен, Home Assistant поставя на пауза само тази услуга до времето за нулиране на Groq, преди да изпрати още заявки.",
+                        "prompt_caching": "Използва повторно локално запазените отговори за същото изображение и същата инструкция."
                     }
                 }
             }
@@ -434,7 +454,7 @@
             "message": "The Groq API request failed"
         },
         "invalid_api_response": {
-            "message": "Groq returned an invalid response"
+            "message": "Groq върна невалиден отговор"
         },
         "rate_limit_exceeded": {
             "message": "Groq’s rate limit was exceeded; try again later"
@@ -489,6 +509,21 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "unsupported_browser_search_model": {
+            "message": "За търсене в интернет е необходим поддържан модел GPT-OSS."
+        },
+        "browser_search_structured_output": {
+            "message": "Търсенето в интернет не може да се комбинира със структуриран отговор."
+        },
+        "invalid_sampling_option": {
+            "message": "Коригирайте или нулирайте запазената опция {option} на Groq."
+        },
+        "invalid_chat_response_format": {
+            "message": "Задайте за response_format низ или обект с непразно поле type."
+        },
+        "registry_conflict": {
+            "message": "Идентификатор на обект или устройство на Groq вече принадлежи на друга услуга. Отстранете конфликта в регистъра, преди да презаредите този акаунт."
         },
         "structured_incompatible": {
             "message": "Отговорите по JSON схема не могат да се комбинират с поточно предаване или инструменти."
@@ -883,6 +918,14 @@
             "options": {
                 "word": "Дума",
                 "segment": "Сегмент"
+            }
+        },
+        "reset_options": {
+            "options": {
+                "max_tokens": "Максимален брой изходни токени",
+                "seed": "Seed",
+                "top_p": "Top P",
+                "stop": "Стоп последователности"
             }
         }
     }

@@ -911,9 +911,9 @@ async def test_api_client_extracts_openai_tool_calls_and_reasoning():
         {"choices": [{"message": {"tool_calls": [{"function": {"arguments": "{"}}]}}]}
     ) == [{"function": {"arguments": "{"}}]
     assert extract_tool_calls({"choices": []}) is None
-    assert (
-        extract_tool_calls({"choices": [{"message": {"tool_calls": ["bad"]}}]}) is None
-    )
+    for malformed in ("bad", ["bad"]):
+        with pytest.raises(HomeAssistantError, match="invalid tool call"):
+            extract_tool_calls({"choices": [{"message": {"tool_calls": malformed}}]})
 
 
 @pytest.mark.asyncio
@@ -1047,7 +1047,9 @@ def test_runtime_enables_image_actions_from_image_service_subentry():
     assert "extract_text_from_image" in runtime.feature_registry.enabled_services()
 
 
-def test_runtime_ignores_prompt_caching_for_unsupported_text_models():
+def test_runtime_checks_prompt_caching_for_unsupported_text_models():
+    from custom_components.groq.services import _prompt_cache_allowed
+
     entry = DummyEntry()
     entry.subentries = {
         "text-service": SimpleNamespace(
@@ -1062,7 +1064,7 @@ def test_runtime_ignores_prompt_caching_for_unsupported_text_models():
     runtime = build_runtime(DummyHass(), entry)
 
     assert runtime.feature_registry.is_enabled(GroqFeature.TEXT_GENERATION)
-    assert not runtime.feature_registry.is_enabled(GroqFeature.PROMPT_CACHING)
+    assert not _prompt_cache_allowed(runtime, "llama-3.1-8b-instant")
 
 
 def test_model_registry_infers_capabilities():
@@ -2018,13 +2020,11 @@ def test_chat_log_without_tools():
     assert _chat_log_tools(SimpleNamespace(llm_api=SimpleNamespace(tools=[]))) is None
 
 
-def test_tool_conversion_skips_missing_metadata():
-    """Incomplete provider metadata must never become an executable HA call."""
+def test_tool_conversion_accepts_object_arguments():
+    """Object arguments work alongside JSON-encoded arguments."""
     calls = _result_tool_calls(
         SimpleNamespace(
             tool_calls=[
-                {"function": None},
-                {"function": {"arguments": "{}"}},
                 {
                     "id": "valid",
                     "function": {

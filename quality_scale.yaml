@@ -128,7 +128,10 @@ rules:
         - custom_components/groq/conversation.py
         - custom_components/groq/ai_task.py
         - custom_components/groq/text_generation.py
+        - custom_components/groq/subentries.py
+        - custom_components/groq/sensor.py
       tests:
+        - tests/components/groq/test_lifecycle_contracts.py
         - tests/components/groq/test_integration_harness.py
         - tests/components/groq/test_coverage_gaps.py
   has-entity-name:
@@ -331,29 +334,26 @@ rules:
         - tests/components/groq/test_integration_harness.py
         - tests/components/groq/test_coverage_gaps.py
   entity-category:
-    status: exempt
-    comment: The integration currently exposes only primary AI, STT, TTS, and conversation capabilities; it has no diagnostic or configuration entities that need an EntityCategory.
+    status: done
     references:
       code:
-        - custom_components/groq/tts.py
-        - custom_components/groq/stt.py
-        - custom_components/groq/conversation.py
-        - custom_components/groq/ai_task.py
+        - custom_components/groq/sensor.py
+      tests:
+        - tests/components/groq/test_lifecycle_contracts.py
   entity-device-class:
-    status: exempt
-    comment: Home Assistant device classes do not apply to the conversation, AI Task, STT, or TTS entities exposed by this integration.
+    status: done
     references:
       code:
-        - custom_components/groq/tts.py
-        - custom_components/groq/stt.py
-        - custom_components/groq/conversation.py
-        - custom_components/groq/ai_task.py
+        - custom_components/groq/sensor.py
+      tests:
+        - tests/components/groq/test_lifecycle_contracts.py
   entity-disabled-by-default:
-    status: exempt
-    comment: The integration does not create noisy, diagnostic, or rarely used entities by default; users explicitly create each Groq service subentry they want.
+    status: done
     references:
-      docs:
-        - docs/user-guide.md
+      code:
+        - custom_components/groq/sensor.py
+      tests:
+        - tests/components/groq/test_lifecycle_contracts.py
   entity-translations:
     status: done
     references:

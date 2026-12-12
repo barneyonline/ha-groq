@@ -22,7 +22,6 @@ from .const import (
     CONF_NAME,
     CONF_PROMPT,
     CONF_PROTECT_FREE_TIER,
-    CONF_SERVICE_TYPE,
     CONF_SUBENTRY_ID,
     DEFAULT_PROTECT_FREE_TIER,
     DEFAULT_STT_MODEL,
@@ -31,7 +30,7 @@ from .const import (
     STT_LANGUAGES,
     UNIQUE_ID,
 )
-from .entity import service_device_info
+from .entity import service_device_info, service_entity_unique_id
 from .errors import GroqApiError
 from .runtime import async_get_runtime
 from .types import GroqConfigEntry
@@ -42,20 +41,6 @@ PARALLEL_UPDATES = 1
 MAX_STT_AUDIO_BYTES = MAX_AUDIO_UPLOAD_BYTES
 
 
-def _stt_service_data(config_entry: GroqConfigEntry) -> list[dict[str, Any]]:
-    """Return configured Speech-to-Text service subentry data."""
-    services = []
-    for subentry in (getattr(config_entry, "subentries", None) or {}).values():
-        data = dict(getattr(subentry, "data", {}))
-        if data.get(CONF_SERVICE_TYPE) != FEATURE_SPEECH_TO_TEXT:
-            continue
-        subentry_id = getattr(subentry, "subentry_id", data.get(UNIQUE_ID))
-        data[CONF_SUBENTRY_ID] = subentry_id
-        data[UNIQUE_ID] = subentry_id
-        services.append(data)
-    return services
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: GroqConfigEntry,
@@ -63,7 +48,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up Groq Speech-to-Text entities."""
     runtime = await async_get_runtime(hass, config_entry)
-    for service_data in _stt_service_data(config_entry):
+    for service_data in runtime.services_by_type.get(FEATURE_SPEECH_TO_TEXT, ()):
         async_add_entities(
             [GroqSTTEntity(config_entry, service_data, runtime.client)],
             config_subentry_id=service_data.get(CONF_SUBENTRY_ID),
@@ -93,7 +78,7 @@ class GroqSTTEntity(stt.SpeechToTextEntity):
             or getattr(config_entry, "unique_id", None)
             or config_entry.entry_id
         )
-        self._attr_unique_id = f"{self._service_unique_id}_stt"
+        self._attr_unique_id = service_entity_unique_id(self._service_unique_id, "stt")
 
     @property
     def supported_languages(self) -> list[str]:
