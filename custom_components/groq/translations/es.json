@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Transcribir audio",
+            "description": "Transcribe un archivo de audio con un servicio de voz a texto de Groq configurado.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Cuenta de Groq",
+                    "description": "Cuenta de Groq que se usará. Omite este campo si solo hay una cuenta de Groq configurada."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Servicio de Groq",
+                    "description": "Selecciona el servicio de voz a texto configurado que quieres usar. Cuando la integración está activa, Home Assistant muestra los servicios de Groq cargados en la lista desplegable."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Archivo de audio",
+                    "description": "Elige un archivo de audio de la biblioteca multimedia de Home Assistant. Omite este campo si usas una ruta local."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Ruta local del audio",
+                    "description": "Ruta local opcional del archivo de audio. Debe estar permitida en allowlist_external_dirs de Home Assistant. Omite este campo si seleccionas un archivo de la biblioteca multimedia."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Modelo",
+                    "description": "Puedes elegir otro modelo de voz a texto de Groq. Omite este campo para usar el modelo del servicio seleccionado."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Idioma",
+                    "description": "Puedes indicar el idioma del audio para facilitar la transcripción. Omite este campo para usar el idioma del servicio seleccionado."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Vocabulario y contexto",
+                    "description": "Puedes aportar contexto o indicaciones ortográficas para la transcripción. Omite el campo para usar el vocabulario y el contexto del servicio seleccionado."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Formato de respuesta",
+                    "description": "JSON devuelve el texto. El formato JSON detallado también incluye metadatos sobre los tiempos y la calidad de la voz."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Marcas de tiempo",
+                    "description": "Selecciona marcas de tiempo por palabra, por segmento o ambas. Requiere JSON detallado."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON detallado"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Palabra",
+                "segment": "Segmento"
             }
         }
     }

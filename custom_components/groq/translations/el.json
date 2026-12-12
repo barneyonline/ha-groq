@@ -183,7 +183,7 @@
                         "model": "Μοντέλο",
                         "language": "Γλώσσα",
                         "prompt": "Λεξιλόγιο και πλαίσιο",
-                        "protect_free_tier": "Προστασία Ελεύθερου Επιπέδου"
+                        "protect_free_tier": "Προστασία δωρεάν πακέτου"
                     },
                     "data_description": {
                         "name": "Ένα φιλικό όνομα για αυτήν την υπηρεσία ομιλίας σε κείμενο.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Μεταγραφή ήχου",
+            "description": "Μεταγράφει ένα αρχείο ήχου με μια ρυθμισμένη υπηρεσία μετατροπής ομιλίας σε κείμενο του Groq.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Λογαριασμός Groq",
+                    "description": "Επιλέξτε λογαριασμό Groq. Παραλείψτε το πεδίο αν έχετε ρυθμίσει μόνο έναν λογαριασμό."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Υπηρεσία Groq",
+                    "description": "Επιλέξτε τη ρυθμισμένη υπηρεσία μετατροπής ομιλίας σε κείμενο. Όταν η ενσωμάτωση είναι ενεργή, το Home Assistant εμφανίζει στην αναπτυσσόμενη λίστα τις υπηρεσίες Groq που έχουν φορτωθεί."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Αρχείο ήχου",
+                    "description": "Επιλέξτε ένα αρχείο ήχου από τη βιβλιοθήκη πολυμέσων του Home Assistant. Παραλείψτε το πεδίο αν χρησιμοποιείτε τοπική διαδρομή."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Τοπική διαδρομή αρχείου ήχου",
+                    "description": "Η προαιρετική τοπική διαδρομή πρέπει να επιτρέπεται από τη ρύθμιση allowlist_external_dirs του Home Assistant. Παραλείψτε το πεδίο αν χρησιμοποιείτε αρχείο από τη βιβλιοθήκη πολυμέσων."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Μοντέλο",
+                    "description": "Μπορείτε να επιλέξετε άλλο μοντέλο μετατροπής ομιλίας σε κείμενο του Groq. Παραλείψτε το πεδίο για να χρησιμοποιήσετε το μοντέλο της επιλεγμένης υπηρεσίας."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Γλώσσα",
+                    "description": "Μπορείτε να υποδείξετε τη γλώσσα της ηχογράφησης. Παραλείψτε το πεδίο για να χρησιμοποιήσετε τη γλώσσα της επιλεγμένης υπηρεσίας."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Λεξιλόγιο και πλαίσιο",
+                    "description": "Μπορείτε να δώσετε πληροφορίες για το πλαίσιο ή την ορθογραφία λέξεων. Παραλείψτε το πεδίο για να χρησιμοποιήσετε το λεξιλόγιο και το πλαίσιο της επιλεγμένης υπηρεσίας."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Μορφή απόκρισης",
+                    "description": "Η μορφή JSON επιστρέφει το κείμενο. Η αναλυτική μορφή JSON επιστρέφει επίσης μεταδεδομένα για τον χρονισμό και την ποιότητα της ομιλίας."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Χρονικές σημάνσεις",
+                    "description": "Επιλέξτε χρονικές σημάνσεις ανά λέξη, ανά τμήμα ή και τα δύο. Απαιτείται η αναλυτική μορφή JSON."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Αναλυτικό JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Λέξη",
+                "segment": "Τμήμα"
             }
         }
     }

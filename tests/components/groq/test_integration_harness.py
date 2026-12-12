@@ -1861,7 +1861,7 @@ def test_config_flow_exposes_dedicated_service_subentry_types():
 async def test_speech_to_text_subentry_flow_defaults_language_from_hass(monkeypatch):
     flow = config_flow.GroqServiceSubentryFlow()
     flow.handler = ("entry-id", FEATURE_SPEECH_TO_TEXT)
-    hass = SimpleNamespace(config=SimpleNamespace(language="fr-FR"))
+    hass = SimpleNamespace(config=SimpleNamespace(language="fr-FR", country="CA"))
     _patch_flow_common(monkeypatch, flow, hass)
 
     form = await flow.async_step_user()

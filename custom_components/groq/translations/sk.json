@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Prevod reči na text",
+            "initiate_flow": {
+                "user": "Pridať prevod reči na text",
+                "reconfigure": "Zmeniť nastavenia prevodu reči na text"
+            },
+            "abort": {
+                "reconfigure_successful": "Služba prevodu reči na text bola úspešne aktualizovaná.",
+                "no_compatible_models": "Tento účet Groq nemá žiadne aktívne modely kompatibilné s touto službou. Skontrolujte prístup k modelom v Groq Console a skúste to znova.",
+                "model_unavailable": "Vybraný model už nie je pre túto službu dostupný. Spustite nastavenie znova a vyberte dostupný model."
+            },
+            "error": {
+                "prompt_too_long": "Najviac {max_length} znakov. Groq číta len asi 224 tokenov."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Prevod reči na text",
+                    "data": {
+                        "name": "Názov",
+                        "model": "Model",
+                        "language": "Jazyk",
+                        "prompt": "Slovná zásoba a kontext",
+                        "protect_free_tier": "Ochrana bezplatného programu"
+                    },
+                    "data_description": {
+                        "name": "Ľahko rozpoznateľný názov tejto služby prevodu reči na text.",
+                        "model": "Model Groq Whisper používaný na prepis zvukových nahrávok.",
+                        "language": "Jazyk nahrávky. Predvolene sa použije jazyk systému Home Assistant, ak je dostupný.",
+                        "prompt": "Mená a výrazy napíšte v krátkej vete v jazyku nahrávky. Vynechajte príkazy, počas ticha sa môžu objaviť v prepise.",
+                        "protect_free_tier": "Keď Groq oznámi dosiahnutie limitu požiadaviek alebo tokenov, Home Assistant pozastaví odosielanie požiadaviek iba pre túto službu, kým Groq neobnoví limit."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Prevod reči na text"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Prepísať zvuk",
+            "description": "Prepíše zvukový súbor pomocou nastavenej služby Groq na prevod reči na text.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Účet Groq",
+                    "description": "Vyberte účet Groq. Ak je nastavený iba jeden účet, pole vynechajte."
+                },
+                "service_id": {
+                    "name": "Služba Groq",
+                    "description": "Vyberte službu prevodu reči na text. Keď je integrácia aktívna, Home Assistant zobrazí v rozbaľovacom zozname načítané služby Groq."
+                },
+                "audio_file": {
+                    "name": "Zvukový súbor",
+                    "description": "Vyberte zvukový súbor z knižnice médií systému Home Assistant. Ak používate miestnu cestu, pole vynechajte."
+                },
+                "audio_path": {
+                    "name": "Miestna cesta k zvukovému súboru",
+                    "description": "Voliteľná miestna cesta musí byť povolená v nastavení allowlist_external_dirs systému Home Assistant. Ak používate súbor z knižnice médií, pole vynechajte."
+                },
+                "model": {
+                    "name": "Model",
+                    "description": "Môžete vybrať iný model Groq na prevod reči na text. Ak chcete použiť model vybranej služby, pole vynechajte."
+                },
+                "language": {
+                    "name": "Jazyk",
+                    "description": "Vynechajte pole pre jazyk služby."
+                },
+                "prompt": {
+                    "name": "Slovná zásoba a kontext",
+                    "description": "Môžete uviesť kontext alebo pokyny k pravopisu. Ak chcete použiť slovnú zásobu a kontext vybranej služby, pole vynechajte."
+                },
+                "response_format": {
+                    "name": "Formát odpovede",
+                    "description": "JSON vráti text. Rozšírený JSON vráti aj metadáta o časovaní a kvalite reči."
+                },
+                "timestamp_granularities": {
+                    "name": "Časové značky",
+                    "description": "Vyberte časové značky pre slová, úseky alebo oboje. Vyžaduje sa rozšírený JSON."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Podrobný JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Slovo",
+                "segment": "Úsek"
+            }
+        }
+    }
+}

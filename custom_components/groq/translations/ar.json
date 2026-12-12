@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "تحويل الكلام إلى نص",
+            "initiate_flow": {
+                "user": "إضافة خدمة تحويل الكلام إلى نص",
+                "reconfigure": "إعادة إعداد خدمة تحويل الكلام إلى نص"
+            },
+            "abort": {
+                "reconfigure_successful": "تم تحديث خدمة تحويل الكلام إلى نص.",
+                "no_compatible_models": "لا توجد نماذج نشطة متوافقة مع هذه الخدمة في حساب Groq هذا. تحقق من صلاحيات الوصول إلى النماذج في Groq Console ثم أعد المحاولة.",
+                "model_unavailable": "لم يعد النموذج المحدد متاحًا لهذه الخدمة. ابدأ الإعداد من جديد واختر نموذجًا متاحًا."
+            },
+            "error": {
+                "prompt_too_long": "الحد الأقصى {max_length} حرفًا. يقرأ Groq نحو 224 رمزًا فقط."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "تحويل الكلام إلى نص",
+                    "data": {
+                        "name": "الاسم",
+                        "model": "النموذج",
+                        "language": "اللغة",
+                        "prompt": "المفردات والسياق",
+                        "protect_free_tier": "حماية الخطة المجانية"
+                    },
+                    "data_description": {
+                        "name": "اسم يسهل تمييز هذه الخدمة به.",
+                        "model": "نموذج Groq Whisper المستخدم لتحويل الصوت إلى نص.",
+                        "language": "لغة التسجيل. يستخدم الإعداد الافتراضي لغة Home Assistant إن أمكن.",
+                        "prompt": "اكتب الأسماء والمصطلحات في جملة قصيرة بلغة التسجيل. تجنب الأوامر فقد تظهر في النص عند الصمت.",
+                        "protect_free_tier": "عند بلوغ حد الطلبات أو الرموز في Groq، يوقف Home Assistant هذه الخدمة وحدها مؤقتًا حتى يتجدد الحد."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "تحويل الكلام إلى نص"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "نسخ التسجيل",
+            "description": "حوّل ملفًا صوتيًا إلى نص باستخدام خدمة تحويل الكلام إلى نص معدّة في Groq.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "حساب Groq",
+                    "description": "اختر حساب Groq أو احذف هذا الحقل إذا كان لديك حساب واحد فقط."
+                },
+                "service_id": {
+                    "name": "خدمة Groq",
+                    "description": "اختر خدمة تحويل الكلام إلى نص. يعرض Home Assistant خدمات Groq المحمّلة عند تشغيل التكامل."
+                },
+                "audio_file": {
+                    "name": "ملف صوتي",
+                    "description": "اختر ملفًا صوتيًا من وسائط Home Assistant. احذف هذا الحقل عند استخدام مسار محلي."
+                },
+                "audio_path": {
+                    "name": "مسار ملف صوتي محلي",
+                    "description": "مسار اختياري يجب السماح به في allowlist_external_dirs في Home Assistant. احذف هذا الحقل عند اختيار ملف من الوسائط."
+                },
+                "model": {
+                    "name": "النموذج",
+                    "description": "اختر نموذجًا آخر لهذا التسجيل أو احذف هذا الحقل لاستخدام نموذج الخدمة."
+                },
+                "language": {
+                    "name": "اللغة",
+                    "description": "احذف هذا الحقل لاستخدام لغة الخدمة."
+                },
+                "prompt": {
+                    "name": "المفردات والسياق",
+                    "description": "يمكنك تحديد السياق أو تهجئة الكلمات. احذف هذا الحقل لاستخدام مفردات الخدمة وسياقها."
+                },
+                "response_format": {
+                    "name": "تنسيق الاستجابة",
+                    "description": "يعرض JSON النص، ويضيف JSON المفصّل معلومات التوقيت وجودة الكلام."
+                },
+                "timestamp_granularities": {
+                    "name": "الطوابع الزمنية",
+                    "description": "اختر التوقيت لكل كلمة أو مقطع أو لكليهما. يتطلب ذلك تنسيق JSON المفصّل."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON مفصّل"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "كلمة",
+                "segment": "مقطع"
+            }
+        }
+    }
+}

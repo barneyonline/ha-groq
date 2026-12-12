@@ -183,7 +183,7 @@
                         "model": "Modell",
                         "language": "Språk",
                         "prompt": "Ordforråd og kontekst",
-                        "protect_free_tier": "Free-Tier Protection"
+                        "protect_free_tier": "Beskyttelse av gratiskvoten"
                     },
                     "data_description": {
                         "name": "Et vennlig navn for denne tale-til-tekst-tjenesteforekomsten.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Transkriber lyd",
+            "description": "Transkriber en lydfil med en konfigurert tale-til-tekst-tjeneste fra Groq.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Groq-konto",
+                    "description": "Velg Groq-kontoen som skal brukes. Utelat feltet hvis bare én konto er konfigurert."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Groq-tjeneste",
+                    "description": "Velg en konfigurert tale-til-tekst-tjeneste. Når integrasjonen kjører, viser Home Assistant de innlastede Groq-tjenestene i nedtrekkslisten."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Lydfil",
+                    "description": "Velg en lydfil fra mediebiblioteket i Home Assistant. Utelat feltet hvis du bruker en lokal filsti."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Lokal sti til lydfil",
+                    "description": "Den valgfrie filstien må være tillatt i allowlist_external_dirs i Home Assistant. Utelat feltet hvis du velger en fil fra mediebiblioteket."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Modell",
+                    "description": "Du kan velge en annen tale-til-tekst-modell fra Groq. Utelat feltet for å bruke modellen til den valgte tjenesten."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Språk",
+                    "description": "Du kan angi språket i opptaket. Utelat feltet for å bruke språket til den valgte tjenesten."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Ordforråd og kontekst",
+                    "description": "Du kan oppgi kontekst eller tips om stavemåte. Utelat feltet for å bruke ordforrådet og konteksten til den valgte tjenesten."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Svarformat",
+                    "description": "JSON returnerer tekst. Detaljert JSON inneholder også informasjon om tidspunkter og talekvalitet."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Tidsstempler",
+                    "description": "Velg tidsstempler for ord, segmenter eller begge deler. Krever detaljert JSON."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Detaljert JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Ord",
+                "segment": "Segment"
             }
         }
     }

@@ -162,13 +162,13 @@
             }
         },
         "speech_to_text": {
-            "entry_type": "Servizio di sintesi vocale",
+            "entry_type": "Servizio di riconoscimento vocale",
             "initiate_flow": {
-                "user": "Aggiungi sintesi vocale",
-                "reconfigure": "Riconfigura la sintesi vocale"
+                "user": "Aggiungi riconoscimento vocale",
+                "reconfigure": "Riconfigura il riconoscimento vocale"
             },
             "abort": {
-                "reconfigure_successful": "Servizio di sintesi vocale aggiornato correttamente.",
+                "reconfigure_successful": "Servizio di riconoscimento vocale aggiornato correttamente.",
                 "no_compatible_models": "Questo account Groq non ha modelli attivi compatibili con questo servizio. Verifica gli accessi nella console Groq e riprova.",
                 "model_unavailable": "Il modello selezionato non è più disponibile per questo servizio. Riavvia la configurazione e scegli un modello disponibile."
             },
@@ -186,7 +186,7 @@
                         "protect_free_tier": "Protezione a livello gratuito"
                     },
                     "data_description": {
-                        "name": "Un nome descrittivo per questa istanza del servizio Speech-to-Text.",
+                        "name": "Nome del servizio di riconoscimento vocale.",
                         "model": "Il modello Groq Whisper utilizzato per trascrivere l'audio.",
                         "language": "Suggerimento linguistico inviato a Groq per la trascrizione. Il valore predefinito è la lingua configurata in Home Assistant quando disponibile.",
                         "prompt": "Nomi e termini specialistici facoltativi che Whisper scrive male, in una breve frase, ad esempio: La conversazione riguarda Home Assistant, Zigbee e Philips Hue. Scrivi nella lingua che parli. Non elencare comandi: le parole di questo testo possono comparire come parlato riconosciuto in caso di silenzio o parlato poco chiaro.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Trascrivi audio",
+            "description": "Trascrive un file audio con un servizio di riconoscimento vocale Groq già configurato.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Account Groq",
+                    "description": "Account Groq da usare. Ometti il campo se è configurato un solo account Groq."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Servizio Groq",
+                    "description": "Seleziona il servizio di riconoscimento vocale da usare tra quelli configurati. Quando l’integrazione è attiva, Home Assistant mostra i servizi Groq caricati nel menu a discesa."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "File audio",
+                    "description": "Scegli un file audio dalla libreria multimediale di Home Assistant. Ometti il campo se usi un percorso locale."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Percorso locale del file audio",
+                    "description": "Percorso locale facoltativo del file audio. Il percorso deve essere autorizzato in allowlist_external_dirs di Home Assistant. Ometti il campo se usi un file della libreria multimediale."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Modello",
+                    "description": "Puoi scegliere un altro modello di riconoscimento vocale Groq. Ometti il campo per usare il modello del servizio selezionato."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Lingua",
+                    "description": "Puoi indicare la lingua della registrazione per facilitare la trascrizione. Ometti il campo per usare la lingua del servizio selezionato."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Vocabolario e contesto",
+                    "description": "Puoi fornire informazioni sul contesto o suggerimenti ortografici per la trascrizione. Ometti il campo per usare il vocabolario e il contesto del servizio selezionato."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Formato della risposta",
+                    "description": "Il formato JSON restituisce il testo. Il formato JSON dettagliato include anche metadati sui tempi e sulla qualità della voce."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Riferimenti temporali",
+                    "description": "Seleziona i riferimenti temporali per parola, per segmento o per entrambi. È necessario il formato JSON dettagliato."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON dettagliato"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Parola",
+                "segment": "Segmento"
             }
         }
     }

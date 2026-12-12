@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "語音轉文字",
+            "initiate_flow": {
+                "user": "新增語音轉文字服務",
+                "reconfigure": "重新設定語音轉文字服務"
+            },
+            "abort": {
+                "reconfigure_successful": "已更新語音轉文字服務。",
+                "no_compatible_models": "此 Groq 帳號沒有與此服務相容的已啟用模型。請在 Groq Console 中檢查模型存取權限後再試一次。",
+                "model_unavailable": "所選模型已無法用於此服務。請從頭開始設定並選擇可用的模型。"
+            },
+            "error": {
+                "prompt_too_long": "最多 {max_length} 個字元。Groq 僅讀取約 224 個詞元。"
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "語音轉文字",
+                    "data": {
+                        "name": "名稱",
+                        "model": "模型",
+                        "language": "語言",
+                        "prompt": "詞彙與上下文",
+                        "protect_free_tier": "免費額度保護"
+                    },
+                    "data_description": {
+                        "name": "為此語音轉文字服務設定容易辨識的名稱。",
+                        "model": "用於轉錄音訊的 Groq Whisper 模型。",
+                        "language": "錄音使用的語言。預設使用 Home Assistant 的語言（如有提供）。",
+                        "prompt": "請用錄音中的語言寫一個包含人名與術語的短句。請勿列出指令，以免在靜音時被誤辨識為語音。",
+                        "protect_free_tier": "當 Groq 通知請求數或詞元數已達上限時，Home Assistant 會暫停傳送此服務的請求，直到 Groq 指定的重設時間。其他服務不受影響。"
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "語音轉文字"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "轉錄音訊",
+            "description": "使用已設定的 Groq 語音轉文字服務轉錄音訊檔案。",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Groq 帳號",
+                    "description": "要使用的 Groq 帳號。若只設定了一個 Groq 帳號，請留空。"
+                },
+                "service_id": {
+                    "name": "Groq 服務",
+                    "description": "選擇要使用的語音轉文字服務。整合執行時，Home Assistant 會在下拉式選單中顯示已載入的 Groq 服務。"
+                },
+                "audio_file": {
+                    "name": "音訊檔案",
+                    "description": "從 Home Assistant 媒體中選擇音訊檔案。使用本機路徑時請留空。"
+                },
+                "audio_path": {
+                    "name": "本機音訊路徑",
+                    "description": "可指定本機音訊檔案的路徑。路徑必須在 Home Assistant 的 allowlist_external_dirs 允許範圍內。從媒體中選擇檔案時請留空。"
+                },
+                "model": {
+                    "name": "模型",
+                    "description": "可指定其他 Groq 語音轉文字模型。省略時使用所選服務的模型。"
+                },
+                "language": {
+                    "name": "語言",
+                    "description": "省略時使用服務的語言。"
+                },
+                "prompt": {
+                    "name": "詞彙與上下文",
+                    "description": "可提供上下文或拼字提示來協助轉錄。省略時使用所選服務的詞彙與上下文。"
+                },
+                "response_format": {
+                    "name": "回應格式",
+                    "description": "JSON 會傳回文字。詳細 JSON 還會傳回時間與語音品質的中繼資料。"
+                },
+                "timestamp_granularities": {
+                    "name": "時間戳記",
+                    "description": "可選擇逐詞時間戳記、分段時間戳記或兩者。需要使用詳細 JSON 格式。"
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "詳細 JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "詞語",
+                "segment": "片段"
+            }
+        }
+    }
+}

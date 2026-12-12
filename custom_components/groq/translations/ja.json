@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "音声認識",
+            "initiate_flow": {
+                "user": "音声認識を追加",
+                "reconfigure": "音声認識を再設定"
+            },
+            "abort": {
+                "reconfigure_successful": "音声認識サービスを更新しました。",
+                "no_compatible_models": "この Groq アカウントには、このサービスに対応する有効なモデルがありません。Groq Console でモデルへのアクセス権を確認し、もう一度お試しください。",
+                "model_unavailable": "選択したモデルはこのサービスで利用できなくなりました。設定を最初からやり直し、利用可能なモデルを選択してください。"
+            },
+            "error": {
+                "prompt_too_long": "最大 {max_length} 文字です。Groq が読み込むのは約 224 トークンまでです。"
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "音声認識",
+                    "data": {
+                        "name": "名前",
+                        "model": "モデル",
+                        "language": "言語",
+                        "prompt": "語彙と文脈",
+                        "protect_free_tier": "無料枠の保護"
+                    },
+                    "data_description": {
+                        "name": "この音声認識サービスを識別しやすい名前を付けます。",
+                        "model": "音声の文字起こしに使用する Groq Whisper モデルです。",
+                        "language": "録音の言語です。可能な場合は Home Assistant の言語が初期値になります。",
+                        "prompt": "録音と同じ言語で、名前や専門用語を含む短い文を入力します。無音時に文字起こしに混ざることがあるため、命令文は避けてください。",
+                        "protect_free_tier": "リクエスト数またはトークン数の上限に達したと Groq から通知されると、Home Assistant は Groq が指定したリセット時刻まで、このサービスからのリクエストだけを一時停止します。"
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "音声認識"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "音声の文字起こし",
+            "description": "設定済みの Groq 音声認識サービスで音声ファイルを文字起こしします。",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Groq アカウント",
+                    "description": "使用する Groq アカウントです。設定済みのアカウントが 1 つだけの場合は空欄にしてください。"
+                },
+                "service_id": {
+                    "name": "Groq サービス",
+                    "description": "使用する音声認識サービスを選択します。統合の実行中は、Home Assistant が読み込み済みの Groq サービスを一覧に表示します。"
+                },
+                "audio_file": {
+                    "name": "音声ファイル",
+                    "description": "Home Assistant のメディアから音声ファイルを選択します。ローカルパスを使用する場合は空欄にしてください。"
+                },
+                "audio_path": {
+                    "name": "ローカル音声ファイルのパス",
+                    "description": "ローカルの音声ファイルのパスを指定できます。Home Assistant の allowlist_external_dirs で許可されたパスが必要です。メディアからファイルを選択した場合は空欄にしてください。"
+                },
+                "model": {
+                    "name": "モデル",
+                    "description": "別の Groq 音声認識モデルを指定できます。省略すると選択したサービスのモデルを使用します。"
+                },
+                "language": {
+                    "name": "言語",
+                    "description": "省略するとサービスの言語を使用します。"
+                },
+                "prompt": {
+                    "name": "語彙と文脈",
+                    "description": "文字起こしの参考になる文脈や表記を指定できます。省略すると選択したサービスの語彙と文脈を使用します。"
+                },
+                "response_format": {
+                    "name": "応答形式",
+                    "description": "JSON はテキストを返します。詳細 JSON はタイミングと音声品質のメタデータも返します。"
+                },
+                "timestamp_granularities": {
+                    "name": "タイムスタンプ",
+                    "description": "単語単位、区間単位、または両方を選択します。詳細 JSON が必要です。"
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "詳細な JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "単語",
+                "segment": "区間"
+            }
+        }
+    }
+}

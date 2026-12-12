@@ -183,7 +183,7 @@
                         "model": "Modell",
                         "language": "Nyelv",
                         "prompt": "Szókincs és kontextus",
-                        "protect_free_tier": "Free-Tier Protection"
+                        "protect_free_tier": "Az ingyenes keret védelme"
                     },
                     "data_description": {
                         "name": "A beszéd-szöveg szolgáltatáspéldány barátságos neve.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Hanganyag átírása",
+            "description": "Hangfájlt ír át egy beállított Groq beszéd-szöveg szolgáltatással.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Groq-fiók",
+                    "description": "Válassza ki a használni kívánt Groq-fiókot. Ha csak egy fiók van beállítva, hagyja ki a mezőt."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Groq-szolgáltatás",
+                    "description": "Válassza ki a beállított beszéd-szöveg szolgáltatást. Amikor az integráció fut, a Home Assistant a betöltött Groq-szolgáltatásokat jeleníti meg a legördülő listában."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Hangfájl",
+                    "description": "Válasszon hangfájlt a Home Assistant médiatárából. Ha helyi elérési utat ad meg, hagyja ki a mezőt."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "A hangfájl helyi elérési útja",
+                    "description": "Az opcionális helyi elérési utat engedélyezni kell a Home Assistant allowlist_external_dirs beállításában. Ha a médiatárból választ fájlt, hagyja ki a mezőt."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Modell",
+                    "description": "Az átíráshoz másik Groq-modellt is választhat. A kiválasztott szolgáltatás modelljének használatához hagyja ki a mezőt."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Nyelv",
+                    "description": "Megadhatja a felvétel nyelvét az átíráshoz. A kiválasztott szolgáltatás nyelvének használatához hagyja ki a mezőt."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Szókincs és kontextus",
+                    "description": "Megadhatja a szövegkörnyezetet vagy a szavak helyes írásmódját. A kiválasztott szolgáltatás szókincsének és kontextusának használatához hagyja ki a mezőt."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Válaszformátum",
+                    "description": "A JSON a szöveget adja vissza. A részletes JSON az időzítésre és a beszéd minőségére vonatkozó metaadatokat is tartalmazza."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Időbélyegek",
+                    "description": "Válasszon szavankénti, szakaszonkénti vagy mindkét típusú időbélyeget. Ehhez részletes JSON szükséges."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Részletes JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Szó",
+                "segment": "Szakasz"
             }
         }
     }

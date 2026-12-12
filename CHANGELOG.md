@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### ✨ New features
+
+- Expand Speech-to-Text to 44 languages and 66 locale choices in Assist, setup and `groq.transcribe_audio`. New services match regional settings such as Australian English and Brazilian Portuguese. Existing services keep their selected language.
+- Localise speech recognition fields and transcription controls in 28 additional locale files, with English fallback elsewhere. Translate the transcription action in 19 existing locales and show native language names alongside English.
+
 ## v2.4.2 - 2026-12-11
 
 ### ✨ New features

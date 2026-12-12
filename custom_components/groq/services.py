@@ -54,6 +54,7 @@ from .const import (
     FEATURE_IMAGE_RECOGNITION,
     FEATURE_SPEECH_TO_TEXT,
     FEATURE_TEXT_GENERATION,
+    STT_LANGUAGE_OPTIONS,
     UNIQUE_ID,
     CONF_SUBENTRY_ID,
 )
@@ -1347,6 +1348,11 @@ def _service_options(
     return sorted(options, key=lambda option: option["label"])
 
 
+def _select_with_custom_value(options: list[dict[str, str]]) -> dict[str, Any]:
+    """Build a dropdown that also accepts manually entered values."""
+    return {"select": {"custom_value": True, "options": options}}
+
+
 def _apply_service_options(
     description: dict[str, Any],
     options: list[dict[str, str]],
@@ -1356,12 +1362,7 @@ def _apply_service_options(
     field = updated.get("fields", {}).get(ATTR_SERVICE_ID)
     if not field:
         return updated
-    field["selector"] = {
-        "select": {
-            "custom_value": True,
-            "options": options,
-        }
-    }
+    field["selector"] = _select_with_custom_value(options)
     return updated
 
 
@@ -1384,16 +1385,13 @@ async def async_update_service_descriptions(
         for service_type in set(_SERVICE_FIELD_TYPES.values())
     }
     for service_name, service_type in _SERVICE_FIELD_TYPES.items():
-        description = descriptions[service_name]
-        service_helper.async_set_service_schema(
-            hass,
-            DOMAIN,
-            service_name,
-            _apply_service_options(
-                description,
-                options_by_type[service_type],
-            ),
+        description = _apply_service_options(
+            descriptions[service_name], options_by_type[service_type]
         )
+        if service_name == SERVICE_TRANSCRIBE_AUDIO:
+            language = description["fields"][ATTR_LANGUAGE]
+            language["selector"] = _select_with_custom_value(STT_LANGUAGE_OPTIONS)
+        service_helper.async_set_service_schema(hass, DOMAIN, service_name, description)
 
 
 def _handle_clear_cache(hass: HomeAssistant) -> ServiceHandler:

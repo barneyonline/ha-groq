@@ -183,7 +183,7 @@
                         "model": "Modelis",
                         "language": "Kalba",
                         "prompt": "Žodynas ir kontekstas",
-                        "protect_free_tier": "Laisvos pakopos apsauga"
+                        "protect_free_tier": "Nemokamo plano apsauga"
                     },
                     "data_description": {
                         "name": "Patogus šios kalbos į tekstą paslaugos egzemplioriaus pavadinimas.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Transkribuoti garso įrašą",
+            "description": "Transkribuokite garso failą naudodami sukonfigūruotą „Groq“ kalbos atpažinimo paslaugą.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "„Groq“ paskyra",
+                    "description": "Pasirinkite „Groq“ paskyrą. Jei sukonfigūruota tik viena paskyra, praleiskite šį lauką."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "„Groq“ paslauga",
+                    "description": "Pasirinkite sukonfigūruotą kalbos atpažinimo paslaugą. Kai integracija veikia, „Home Assistant“ išskleidžiamajame sąraše rodo įkeltas „Groq“ paslaugas."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Garso failas",
+                    "description": "Pasirinkite garso failą iš „Home Assistant“ medijos bibliotekos. Jei naudojate vietinį failo kelią, praleiskite šį lauką."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Vietinio garso failo kelias",
+                    "description": "Neprivalomas kelias turi būti leidžiamas „Home Assistant“ nuostatoje allowlist_external_dirs. Jei failą renkatės iš medijos bibliotekos, praleiskite šį lauką."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Modelis",
+                    "description": "Galite pasirinkti kitą „Groq“ kalbos atpažinimo modelį. Jei norite naudoti pasirinktos paslaugos modelį, praleiskite šį lauką."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Kalba",
+                    "description": "Galite nurodyti įrašo kalbą. Jei norite naudoti pasirinktos paslaugos kalbą, praleiskite šį lauką."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Žodynas ir kontekstas",
+                    "description": "Galite pateikti kontekstą arba rašybos užuominų. Jei norite naudoti pasirinktos paslaugos žodyną ir kontekstą, praleiskite šį lauką."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Atsakymo formatas",
+                    "description": "JSON pateikia tekstą. Išsamiame JSON taip pat pateikiami laiko ir kalbos kokybės duomenys."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Laiko žymos",
+                    "description": "Pasirinkite žodžių, segmentų arba abiejų laiko žymas. Reikia išsamaus JSON formato."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Išsamus JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Žodis",
+                "segment": "Atkarpa"
             }
         }
     }

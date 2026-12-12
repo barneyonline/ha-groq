@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "המרת דיבור לטקסט",
+            "initiate_flow": {
+                "user": "הוספת שירות המרת דיבור לטקסט",
+                "reconfigure": "הגדרה מחדש של שירות המרת דיבור לטקסט"
+            },
+            "abort": {
+                "reconfigure_successful": "שירות המרת הדיבור לטקסט עודכן בהצלחה.",
+                "no_compatible_models": "בחשבון Groq זה אין מודלים פעילים שתואמים לשירות. יש לבדוק את הרשאות הגישה למודלים ב־Groq Console ולנסות שוב.",
+                "model_unavailable": "המודל שנבחר כבר אינו זמין לשירות זה. יש להתחיל את ההגדרה מחדש ולבחור מודל זמין."
+            },
+            "error": {
+                "prompt_too_long": "עד {max_length} תווים. Groq קורא כ־224 טוקנים בלבד."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "המרת דיבור לטקסט",
+                    "data": {
+                        "name": "שם",
+                        "model": "מודל",
+                        "language": "שפה",
+                        "prompt": "אוצר מילים והקשר",
+                        "protect_free_tier": "הגנה על המכסה החינמית"
+                    },
+                    "data_description": {
+                        "name": "שם שיקל על זיהוי השירות.",
+                        "model": "מודל Groq Whisper המשמש לתמלול השמע.",
+                        "language": "שפת ההקלטה. כברירת מחדל תיבחר שפת Home Assistant אם היא זמינה.",
+                        "prompt": "כתבו שמות ומונחים במשפט קצר בשפת ההקלטה. הימנעו מפקודות כי הן עלולות להופיע בתמלול בזמן שקט.",
+                        "protect_free_tier": "כאשר Groq מדווח שמכסת הבקשות או הטוקנים נוצלה, Home Assistant משהה רק את השירות הזה עד לחידוש המכסה."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "המרת דיבור לטקסט"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "תמלול שמע",
+            "description": "תמלול קובץ שמע באמצעות שירות המרת דיבור לטקסט שהוגדר ב־Groq.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "חשבון Groq",
+                    "description": "יש לבחור חשבון Groq. אם הוגדר רק חשבון אחד, אפשר להשמיט את השדה."
+                },
+                "service_id": {
+                    "name": "שירות Groq",
+                    "description": "יש לבחור שירות המרת דיבור לטקסט. כשהשילוב פעיל, Home Assistant מציג את שירותי Groq שנטענו."
+                },
+                "audio_file": {
+                    "name": "קובץ שמע",
+                    "description": "יש לבחור קובץ שמע מהמדיה של Home Assistant. בשימוש בנתיב מקומי יש להשמיט את השדה."
+                },
+                "audio_path": {
+                    "name": "נתיב מקומי לקובץ שמע",
+                    "description": "הנתיב האופציונלי חייב להיות מותר בהגדרה allowlist_external_dirs של Home Assistant. בבחירת קובץ מהמדיה יש להשמיט את השדה."
+                },
+                "model": {
+                    "name": "מודל",
+                    "description": "אפשר לבחור מודל אחר לתמלול הזה. לשימוש במודל של השירות יש להשמיט את השדה."
+                },
+                "language": {
+                    "name": "שפה",
+                    "description": "השמיטו שדה זה לשימוש בשפת השירות."
+                },
+                "prompt": {
+                    "name": "אוצר מילים והקשר",
+                    "description": "אפשר לציין הקשר או לתת רמזים לאיות. לשימוש באוצר המילים ובהקשר של השירות יש להשמיט את השדה."
+                },
+                "response_format": {
+                    "name": "תבנית התשובה",
+                    "description": "JSON מחזיר טקסט. JSON מפורט כולל גם מידע על התזמון ועל איכות הדיבור."
+                },
+                "timestamp_granularities": {
+                    "name": "חותמות זמן",
+                    "description": "אפשר לבחור תזמון למילים, למקטעים או לשניהם. נדרש JSON מפורט."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON מפורט"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "מילה",
+                "segment": "מקטע"
+            }
+        }
+    }
+}

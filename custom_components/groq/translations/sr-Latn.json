@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Pretvaranje govora u tekst",
+            "initiate_flow": {
+                "user": "Dodaj pretvaranje govora u tekst",
+                "reconfigure": "Izmeni podešavanja pretvaranja govora u tekst"
+            },
+            "abort": {
+                "reconfigure_successful": "Usluga pretvaranja govora u tekst je uspešno ažurirana.",
+                "no_compatible_models": "Ovaj Groq nalog nema aktivnih modela koji podržavaju ovu uslugu. Proverite pristup modelima u aplikaciji Groq Console i pokušajte ponovo.",
+                "model_unavailable": "Izabrani model više nije dostupan za ovu uslugu. Ponovo pokrenite podešavanje i izaberite dostupan model."
+            },
+            "error": {
+                "prompt_too_long": "Najviše {max_length} znakova. Groq čita oko 224 tokena."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Pretvaranje govora u tekst",
+                    "data": {
+                        "name": "Naziv",
+                        "model": "Model",
+                        "language": "Jezik",
+                        "prompt": "Rečnik i kontekst",
+                        "protect_free_tier": "Zaštita besplatnog paketa"
+                    },
+                    "data_description": {
+                        "name": "Prepoznatljiv naziv ove usluge pretvaranja govora u tekst.",
+                        "model": "Model Groq Whisper koji pretvara govor sa snimka u tekst.",
+                        "language": "Jezik snimka. Ako je dostupan, podrazumeva se jezik sistema Home Assistant.",
+                        "prompt": "Napišite imena i pojmove u kratkoj rečenici na jeziku snimka. Izbegavajte naredbe jer se mogu pojaviti u tekstu tokom tišine.",
+                        "protect_free_tier": "Kada Groq javi da je dostignuto ograničenje broja zahteva ili tokena, Home Assistant obustavlja slanje zahteva samo za tu uslugu dok Groq ne obnovi kvotu."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Pretvaranje govora u tekst"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Pretvori snimak u tekst",
+            "description": "Pretvara govor iz zvučne datoteke u tekst pomoću podešene Groq usluge.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Groq nalog",
+                    "description": "Izaberite Groq nalog. Ako je podešen samo jedan nalog, ostavite polje prazno."
+                },
+                "service_id": {
+                    "name": "Groq usluga",
+                    "description": "Izaberite uslugu pretvaranja govora u tekst. Kada je integracija aktivna, Home Assistant prikazuje učitane Groq usluge na padajućoj listi."
+                },
+                "audio_file": {
+                    "name": "Zvučna datoteka",
+                    "description": "Izaberite zvučnu datoteku iz biblioteke medija sistema Home Assistant. Ako koristite lokalnu putanju, ostavite polje prazno."
+                },
+                "audio_path": {
+                    "name": "Lokalna putanja do zvučne datoteke",
+                    "description": "Neobavezna lokalna putanja mora biti dozvoljena u postavci allowlist_external_dirs sistema Home Assistant. Ako koristite datoteku iz biblioteke medija, ostavite polje prazno."
+                },
+                "model": {
+                    "name": "Model",
+                    "description": "Možete da izaberete drugi Groq model za pretvaranje govora u tekst. Izostavite polje da biste koristili model izabrane usluge."
+                },
+                "language": {
+                    "name": "Jezik",
+                    "description": "Izostavite polje za jezik usluge."
+                },
+                "prompt": {
+                    "name": "Rečnik i kontekst",
+                    "description": "Možete da navedete kontekst ili uputstva za pisanje reči. Izostavite polje da biste koristili rečnik i kontekst izabrane usluge."
+                },
+                "response_format": {
+                    "name": "Format odgovora",
+                    "description": "JSON vraća tekst. Prošireni JSON vraća i metapodatke o vremenu i kvalitetu govora."
+                },
+                "timestamp_granularities": {
+                    "name": "Vremenske oznake",
+                    "description": "Izaberite vremenske oznake za reči, segmente ili oboje. Potreban je prošireni JSON."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Detaljni JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Reč",
+                "segment": "Segment"
+            }
+        }
+    }
+}

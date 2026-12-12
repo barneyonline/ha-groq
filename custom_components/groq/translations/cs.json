@@ -183,7 +183,7 @@
                         "model": "Model",
                         "language": "Jazyk",
                         "prompt": "Slovník a kontext",
-                        "protect_free_tier": "Bezplatná ochrana"
+                        "protect_free_tier": "Ochrana bezplatného tarifu"
                     },
                     "data_description": {
                         "name": "Popisný název pro tuto instanci služby Speech-to-Text.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Přepsat zvuk",
+            "description": "Přepíše zvukový soubor pomocí nastavené služby Groq pro převod řeči na text.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Účet Groq",
+                    "description": "Vyberte účet Groq. Pokud je nastaven pouze jeden účet, pole vynechte."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Služba Groq",
+                    "description": "Vyberte nastavenou službu převodu řeči na text. Když je integrace aktivní, Home Assistant zobrazí v rozevíracím seznamu načtené služby Groq."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Zvukový soubor",
+                    "description": "Vyberte zvukový soubor z knihovny médií v Home Assistant. Pokud zadáváte místní cestu, pole vynechte."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Místní cesta ke zvukovému souboru",
+                    "description": "Volitelná místní cesta musí být povolena v nastavení allowlist_external_dirs v Home Assistant. Pokud používáte soubor z knihovny médií, pole vynechte."
                 },
                 "model": {
                     "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "description": "Můžete vybrat jiný model Groq pro převod řeči na text. Chcete-li použít model vybrané služby, pole vynechte."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Jazyk",
+                    "description": "Můžete upřesnit jazyk nahrávky. Chcete-li použít jazyk vybrané služby, pole vynechte."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Slovník a kontext",
+                    "description": "Můžete zadat kontext nebo pokyny k pravopisu. Chcete-li použít slovník a kontext vybrané služby, pole vynechte."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Formát odpovědi",
+                    "description": "JSON vrátí text. Podrobný JSON vrátí také metadata o časování a kvalitě řeči."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Časové značky",
+                    "description": "Vyberte časové značky pro slova, úseky nebo obojí. Vyžaduje podrobný JSON."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Podrobný JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Slovo",
+                "segment": "Úsek"
             }
         }
     }

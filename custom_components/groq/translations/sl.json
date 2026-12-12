@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Govor v besedilo",
+            "initiate_flow": {
+                "user": "Dodaj pretvorbo govora v besedilo",
+                "reconfigure": "Spremeni nastavitve pretvorbe govora v besedilo"
+            },
+            "abort": {
+                "reconfigure_successful": "Storitev za pretvorbo govora v besedilo je bila uspešno posodobljena.",
+                "no_compatible_models": "Ta račun Groq nima aktivnih modelov, združljivih s to storitvijo. Preverite dostop do modelov v konzoli Groq Console in poskusite znova.",
+                "model_unavailable": "Izbrani model za to storitev ni več na voljo. Znova zaženite nastavitev in izberite model, ki je na voljo."
+            },
+            "error": {
+                "prompt_too_long": "Največ {max_length} znakov. Groq prebere le približno 224 žetonov."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Govor v besedilo",
+                    "data": {
+                        "name": "Ime",
+                        "model": "Model",
+                        "language": "Jezik",
+                        "prompt": "Besedišče in kontekst",
+                        "protect_free_tier": "Zaščita brezplačnega paketa"
+                    },
+                    "data_description": {
+                        "name": "Prepoznavno ime te storitve za pretvorbo govora v besedilo.",
+                        "model": "Model Groq Whisper za prepis zvočnih posnetkov.",
+                        "language": "Jezik posnetka. Privzeto se uporabi jezik sistema Home Assistant, če je na voljo.",
+                        "prompt": "Imena in izraze napišite v kratkem stavku v jeziku posnetka. Izognite se ukazom, saj se lahko med tišino pojavijo v prepisu.",
+                        "protect_free_tier": "Ko Groq sporoči, da je dosežena omejitev števila zahtev ali žetonov, Home Assistant začasno ustavi pošiljanje zahtev samo za to storitev, dokler Groq ne obnovi kvote."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Govor v besedilo"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Prepiši zvok",
+            "description": "Prepiše zvočno datoteko z nastavljeno storitvijo Groq za pretvorbo govora v besedilo.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Račun Groq",
+                    "description": "Izberite račun Groq. Če je nastavljen samo en račun, polje izpustite."
+                },
+                "service_id": {
+                    "name": "Storitev Groq",
+                    "description": "Izberite storitev za pretvorbo govora v besedilo. Ko je integracija aktivna, Home Assistant na spustnem seznamu prikaže naložene storitve Groq."
+                },
+                "audio_file": {
+                    "name": "Zvočna datoteka",
+                    "description": "Izberite zvočno datoteko iz predstavnostne knjižnice sistema Home Assistant. Če uporabljate lokalno pot, polje izpustite."
+                },
+                "audio_path": {
+                    "name": "Lokalna pot do zvočne datoteke",
+                    "description": "Izbirna lokalna pot mora biti dovoljena v nastavitvi allowlist_external_dirs sistema Home Assistant. Če uporabljate datoteko iz predstavnostne knjižnice, polje izpustite."
+                },
+                "model": {
+                    "name": "Model",
+                    "description": "Izberete lahko drug model Groq za pretvorbo govora v besedilo. Če želite uporabiti model izbrane storitve, polje izpustite."
+                },
+                "language": {
+                    "name": "Jezik",
+                    "description": "Izpustite polje za jezik storitve."
+                },
+                "prompt": {
+                    "name": "Besedišče in kontekst",
+                    "description": "Navedete lahko kontekst ali namige za zapis besed. Če želite uporabiti besedišče in kontekst izbrane storitve, polje izpustite."
+                },
+                "response_format": {
+                    "name": "Oblika odgovora",
+                    "description": "JSON vrne besedilo. Razširjeni JSON vrne tudi metapodatke o času in kakovosti govora."
+                },
+                "timestamp_granularities": {
+                    "name": "Časovne oznake",
+                    "description": "Izberite časovne oznake za besede, odseke ali oboje. Potreben je razširjeni JSON."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Podrobni JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Beseda",
+                "segment": "Odsek"
+            }
+        }
+    }
+}

@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Pagsasalin ng pananalita sa teksto",
+            "initiate_flow": {
+                "user": "Magdagdag ng serbisyo para gawing teksto ang pananalita",
+                "reconfigure": "I-set up muli ang serbisyo para gawing teksto ang pananalita"
+            },
+            "abort": {
+                "reconfigure_successful": "Na-update na ang serbisyo para gawing teksto ang pananalita.",
+                "no_compatible_models": "Walang aktibong modelo sa Groq account na ito na puwedeng gamitin sa serbisyo. Suriin ang access sa mga modelo sa Groq Console at subukang muli.",
+                "model_unavailable": "Hindi na magagamit sa serbisyong ito ang napiling modelo. Simulan muli ang pag-set up at pumili ng magagamit na modelo."
+            },
+            "error": {
+                "prompt_too_long": "Hanggang {max_length} character. Mga 224 token lang ang binabasa ng Groq."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Pagsasalin ng pananalita sa teksto",
+                    "data": {
+                        "name": "Pangalan",
+                        "model": "Modelo",
+                        "language": "Wika",
+                        "prompt": "Talasalitaan at konteksto",
+                        "protect_free_tier": "Proteksiyon sa libreng plano"
+                    },
+                    "data_description": {
+                        "name": "Pangalan para madaling makilala ang serbisyo.",
+                        "model": "Modelo ng Groq Whisper na gagamitin para gawing teksto ang audio.",
+                        "language": "Wika ng rekording. Gagamitin ang wika ng Home Assistant kung mayroon.",
+                        "prompt": "Isulat ang mga pangalan at termino sa maikling pangungusap sa wika ng rekording. Iwasan ang mga utos dahil maaaring lumitaw ang mga ito sa teksto kapag tahimik.",
+                        "protect_free_tier": "Kapag iniulat ng Groq na naabot na ang limitasyon sa mga kahilingan o token, ang serbisyong ito lang ang ihihinto ng Home Assistant hanggang sa mag-reset ang limitasyon."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Pagsasalin ng pananalita sa teksto"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Isulat ang narinig sa audio",
+            "description": "Gawing teksto ang isang audio file gamit ang naka-set up na serbisyo ng Groq para sa pananalita.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Groq account",
+                    "description": "Piliin ang Groq account na gagamitin. Huwag isama ang field na ito kung iisa lang ang naka-set up."
+                },
+                "service_id": {
+                    "name": "Serbisyo ng Groq",
+                    "description": "Piliin ang serbisyo para gawing teksto ang pananalita. Kapag aktibo ang integration, ipapakita ng Home Assistant ang mga na-load na serbisyo ng Groq."
+                },
+                "audio_file": {
+                    "name": "Audio file",
+                    "description": "Pumili ng audio file mula sa media ng Home Assistant. Huwag isama ang field na ito kung lokal na path ang gagamitin."
+                },
+                "audio_path": {
+                    "name": "Lokal na path ng audio file",
+                    "description": "Opsyonal ang path at dapat itong pinapayagan sa allowlist_external_dirs ng Home Assistant. Huwag isama ang field na ito kung mula sa media ang file."
+                },
+                "model": {
+                    "name": "Modelo",
+                    "description": "Puwedeng pumili ng ibang modelo para sa audio na ito. Huwag isama ang field na ito para gamitin ang modelo ng serbisyo."
+                },
+                "language": {
+                    "name": "Wika",
+                    "description": "Huwag isama ang field na ito para magamit ang wika ng serbisyo."
+                },
+                "prompt": {
+                    "name": "Talasalitaan at konteksto",
+                    "description": "Puwedeng magbigay ng konteksto o pahiwatig sa pagbabaybay. Huwag isama ang field na ito para gamitin ang talasalitaan at konteksto ng serbisyo."
+                },
+                "response_format": {
+                    "name": "Format ng tugon",
+                    "description": "Teksto ang ibinabalik ng JSON. Kasama rin sa detalyadong JSON ang impormasyon tungkol sa oras at kalidad ng pananalita."
+                },
+                "timestamp_granularities": {
+                    "name": "Mga timestamp",
+                    "description": "Piliin ang oras ng bawat salita, bawat bahagi o pareho. Kailangan ang detalyadong JSON."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Detalyadong JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Salita",
+                "segment": "Bahagi"
+            }
+        }
+    }
+}

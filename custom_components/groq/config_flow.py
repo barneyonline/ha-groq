@@ -777,13 +777,13 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                 return self._create_service_entry(FEATURE_SPEECH_TO_TEXT, user_input)
             errors[CONF_PROMPT] = "prompt_too_long"
 
-        hass_language = getattr(getattr(self.hass, "config", None), "language", None)
+        config = self.hass.config
         return self.async_show_form(
             step_id=FEATURE_SPEECH_TO_TEXT,
             data_schema=speech_to_text_schema(
                 user_input or self._existing_service_data(),
                 model_options,
-                stt_language_default(hass_language),
+                stt_language_default(config.language, config.country),
             ),
             errors=errors,
             description_placeholders={"max_length": str(MAX_STT_PROMPT_LENGTH)},

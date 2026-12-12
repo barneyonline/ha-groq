@@ -36,6 +36,7 @@ from .const import (
     GROQ_FREE_TIER_LIMITS,
     MAX_TOOL_ARGUMENT_CHARS,
     MAX_TOOL_CALLS_PER_ROUND,
+    stt_language_hint,
 )
 from .errors import GroqApiError, GroqResponseError, safe_error_payload
 from .json_utils import (
@@ -1013,7 +1014,7 @@ class GroqApiClient:
         form.add_field("file", audio, filename=filename)
         form.add_field("response_format", response_format)
         if language and not translate:
-            form.add_field("language", language.split("-")[0])
+            form.add_field("language", stt_language_hint(language))
         if prompt:
             form.add_field("prompt", prompt)
         for granularity in dict.fromkeys(timestamp_granularities or []):

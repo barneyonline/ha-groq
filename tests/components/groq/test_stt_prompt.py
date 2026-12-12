@@ -179,21 +179,37 @@ async def test_new_service_starts_without_a_prompt(hass):
 
 
 @pytest.mark.asyncio
-async def test_new_service_saves_hungarian_language_default(
+@pytest.mark.parametrize(
+    ("language", "country", "expected"),
+    [
+        ("hu", "HU", "hu-HU"),
+        ("en", "AU", "en-AU"),
+        ("pt", "BR", "pt-BR"),
+        ("es-419", "MX", "es-MX"),
+        ("en-GB", "AU", "en-GB"),
+        ("zh-Hant", "CN", "zh-TW"),
+        ("zh-Hans", "TW", "zh-CN"),
+    ],
+)
+async def test_new_service_saves_language_default(
     hass: HomeAssistant,
+    language: str,
+    country: str,
+    expected: str,
 ) -> None:
-    hass.config.language = "hu"
+    hass.config.language = language
+    hass.config.country = country
     entry = account(hass)
 
     form, result = await submit(hass, entry, {}, source="user")
 
-    assert form["data_schema"]({})["language"] == "hu-HU"
+    assert form["data_schema"]({})["language"] == expected
     assert result["type"] == "create_entry"
     assert [
         service.data["language"]
         for subentry_id, service in entry.subentries.items()
         if subentry_id != "speech"
-    ] == ["hu-HU"]
+    ] == [expected]
 
 
 @pytest.mark.asyncio
