@@ -685,6 +685,15 @@ class GroqTTSEntity(TextToSpeechEntity):
         options: dict[str, Any] | None = None,
     ) -> tuple[str, bytes] | tuple[None, None]:
         """Generate TTS audio asynchronously and optionally normalize it."""
+        with self._client.usage.measure("tts"):
+            return await self._async_run_tts(message, language, options)
+
+    async def _async_run_tts(
+        self,
+        message: str,
+        language: str,
+        options: dict[str, Any] | None = None,
+    ) -> tuple[str, bytes] | tuple[None, None]:
         overall_start = time.monotonic()
 
         options = options or {}

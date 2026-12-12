@@ -109,7 +109,8 @@ async def test_camera_schema_action(monkeypatch, mode):
                 "schema_name": "doorbell",
                 "strict": True,
             }
-        )
+        ),
+        service="analyze_image",
     )
     handler = services._handle_analyze_image(hass)
     with patch(

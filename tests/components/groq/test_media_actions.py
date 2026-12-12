@@ -133,6 +133,8 @@ async def test_media_source_actions(hass, provider, tmp_path, action, kind, pick
             "groq", action, data, blocking=True, return_response=True
         )
     resolve.assert_awaited_once_with(hass, media_id, None)
+    (entry,) = hass.config_entries.async_entries("groq")
+    assert entry.runtime_data.client.usage.timings[action]["attempts"] == 1
     if image:
         assert (
             provider.chat[0]["messages"][-1]["content"][1]["image_url"]["url"]

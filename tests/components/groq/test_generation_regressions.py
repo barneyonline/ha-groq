@@ -37,6 +37,7 @@ from custom_components.groq.model_registry import GroqModelRegistry
 from custom_components.groq.prompt_cache import GroqPromptCache
 from custom_components.groq.structured import validate_json_schema_data
 from custom_components.groq.text_generation import async_request_context_window_error
+from custom_components.groq.usage import GroqUsage
 
 from .test_foundation import (
     DummyEntry,
@@ -45,6 +46,7 @@ from .test_foundation import (
     DummySession,
     DummyTextClient,
     add_text_service,
+    service_call,
 )
 from .test_transport_architecture import Response
 
@@ -130,10 +132,10 @@ async def test_response_cache_misses_when_generation_input_changes(hass, overrid
         "strict": False,
         "include_reasoning": True,
     }
-    first = await handler(SimpleNamespace(data=original))
-    changed = await handler(SimpleNamespace(data={**original, **override}))
-    repeated = await handler(SimpleNamespace(data={**original, **override}))
-    original_again = await handler(SimpleNamespace(data=original))
+    first = await handler(service_call(original))
+    changed = await handler(service_call({**original, **override}))
+    repeated = await handler(service_call({**original, **override}))
+    original_again = await handler(service_call(original))
     assert first["data"] == original_again["data"] == {"summary": "answer 1"}
     assert changed["data"] == repeated["data"] == {"summary": "answer 2"}
     assert not first["cached"] and not changed["cached"]
@@ -531,6 +533,7 @@ async def test_reasoning_false_override_uses_effective_options(hass, monkeypatch
     entry = MockConfigEntry(domain="groq")
     entry.add_to_hass(hass)
     client = SimpleNamespace(
+        usage=GroqUsage(),
         can_update_repairs=True,
         async_generate_text=AsyncMock(
             return_value=SimpleNamespace(

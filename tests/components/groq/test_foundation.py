@@ -82,6 +82,7 @@ from custom_components.groq.services import (
     _handle_list_models,
 )
 from custom_components.groq.stt import GroqSTTEntity
+from custom_components.groq.usage import GroqUsage
 
 from .unit_helpers import unit_hass_data
 
@@ -145,6 +146,7 @@ class DummyTextClient:
     can_update_repairs = True
 
     def __init__(self, text: str, stream_chunks: list[str] | None = None):
+        self.usage = GroqUsage()
         self.text = text
         self.stream_chunks = stream_chunks or []
         self.requests = []
@@ -174,6 +176,7 @@ class DummyTextClient:
 
 class DummyToolTextClient:
     def __init__(self):
+        self.usage = GroqUsage()
         self.requests = []
         self.tool_slots = ToolCallSlots()
 
@@ -290,6 +293,7 @@ class DummyStructuredToolTextClient(DummyToolTextClient):
 
 class DummySTTClient:
     def __init__(self, text: str):
+        self.usage = GroqUsage()
         self.text = text
         self.requests = []
 
@@ -456,8 +460,8 @@ class DummyEntry:
         self.options = {}
 
 
-def service_call(data):
-    return SimpleNamespace(data=data)
+def service_call(data, service="generate_text"):
+    return SimpleNamespace(data=data, service=service)
 
 
 def add_text_service(
@@ -1806,7 +1810,8 @@ async def test_analyze_image_service_uses_image_subentry_defaults():
                     ATTR_SERVICE_ID: "vision-service",
                     "prompt": "What is shown?",
                     "image_url": "data:image/png;base64,YWJj",
-                }
+                },
+                service="analyze_image",
             )
         )
 

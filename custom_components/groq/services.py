@@ -474,7 +474,7 @@ def _service_from_call(
     call: ServiceCall,
     service_type: str,
 ) -> dict[str, Any]:
-    """Resolve an optional service subentry from a service call."""
+    """Resolve a service subentry within the account selected for this action."""
     services = _service_subentries(entry, runtime, service_type)
     requested = call.data.get(ATTR_SERVICE_ID)
     if requested:
@@ -1060,15 +1060,37 @@ async def _audio_from_call(hass: HomeAssistant, call: ServiceCall) -> tuple[byte
     )
 
 
+def _timed_action(
+    hass: HomeAssistant,
+    execute: Callable[
+        [ServiceCall, GroqConfigEntry, GroqRuntimeData, dict[str, Any]],
+        Awaitable[GroqServiceResponse],
+    ],
+) -> ServiceHandler:
+    """Route a configured action and measure all work on its account."""
+
+    async def handler(call: ServiceCall) -> GroqServiceResponse:
+        service_type = _SERVICE_FIELD_TYPES[call.service]
+        entry, runtime = await _runtime_from_call(hass, call, service_type)
+        with runtime.client.usage.measure(call.service):
+            _ensure_feature(runtime, GroqFeature(service_type))
+            service_data = _service_from_call(entry, runtime, call, service_type)
+            return await execute(call, entry, runtime, service_data)
+
+    return handler
+
+
 def _handle_generate_text(
     hass: HomeAssistant, *, use_service_schema: bool = True
 ) -> ServiceHandler:
     """Build the generate_text service handler."""
 
-    async def handler(call: ServiceCall) -> GroqServiceResponse:
-        entry, runtime = await _runtime_from_call(hass, call, FEATURE_TEXT_GENERATION)
-        _ensure_feature(runtime, GroqFeature.TEXT_GENERATION)
-        service_data = _service_from_call(entry, runtime, call, FEATURE_TEXT_GENERATION)
+    async def execute(
+        call: ServiceCall,
+        entry: GroqConfigEntry,
+        runtime: GroqRuntimeData,
+        service_data: dict[str, Any],
+    ) -> GroqServiceResponse:
         model = _service_value(call, service_data, ATTR_MODEL, DEFAULT_TEXT_MODEL)
         _ensure_model(
             runtime,
@@ -1181,7 +1203,7 @@ def _handle_generate_text(
 
         return await _cached_response(hass, runtime, request.model, key, generate)
 
-    return handler
+    return _timed_action(hass, execute)
 
 
 def _handle_generate_structured(hass: HomeAssistant) -> ServiceHandler:
@@ -1194,12 +1216,12 @@ def _handle_vision(
 ) -> ServiceHandler:
     """Build a vision response action with its capability and cache namespace."""
 
-    async def handler(call: ServiceCall) -> GroqServiceResponse:
-        entry, runtime = await _runtime_from_call(hass, call, FEATURE_IMAGE_RECOGNITION)
-        _ensure_feature(runtime, GroqFeature.VISION)
-        service_data = _service_from_call(
-            entry, runtime, call, FEATURE_IMAGE_RECOGNITION
-        )
+    async def execute(
+        call: ServiceCall,
+        entry: GroqConfigEntry,
+        runtime: GroqRuntimeData,
+        service_data: dict[str, Any],
+    ) -> GroqServiceResponse:
         model = _service_value(call, service_data, ATTR_MODEL, DEFAULT_VISION_MODEL)
         _ensure_model(
             runtime,
@@ -1288,7 +1310,7 @@ def _handle_vision(
             hass, runtime, request.model, key, generate, feature
         )
 
-    return handler
+    return _timed_action(hass, execute)
 
 
 def _handle_analyze_image(hass: HomeAssistant) -> ServiceHandler:
@@ -1306,10 +1328,12 @@ def _handle_transcribe_audio(
 ) -> ServiceHandler:
     """Build the transcribe_audio service handler."""
 
-    async def handler(call: ServiceCall) -> GroqServiceResponse:
-        entry, runtime = await _runtime_from_call(hass, call, FEATURE_SPEECH_TO_TEXT)
-        _ensure_feature(runtime, GroqFeature.SPEECH_TO_TEXT)
-        service_data = _service_from_call(entry, runtime, call, FEATURE_SPEECH_TO_TEXT)
+    async def execute(
+        call: ServiceCall,
+        entry: GroqConfigEntry,
+        runtime: GroqRuntimeData,
+        service_data: dict[str, Any],
+    ) -> GroqServiceResponse:
         model = (
             call.data.get(ATTR_MODEL, "whisper-large-v3")
             if translate
@@ -1400,7 +1424,7 @@ def _handle_transcribe_audio(
                 }
         return {"model": model, "language": language, "filename": filename, **result}
 
-    return handler
+    return _timed_action(hass, execute)
 
 
 def _entry_label(entry: GroqConfigEntry) -> str:

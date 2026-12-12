@@ -91,9 +91,12 @@ flowchart TD
 runtime objects, validates credentials/connectivity by discovering models, then
 forwards only the platforms required by configured services. An account without
 services creates no service entities. Authentication failure raises the HA auth
-exception; temporary setup connectivity failure raises `ConfigEntryNotReady`.
+exception. Temporary connectivity failures and the eight-second catalogue
+deadline raise `ConfigEntryNotReady` so Home Assistant schedules the retry.
 
-An unload-bound entry update listener reloads changed configuration. Unload first
+An unload-bound entry update listener reloads changed configuration. Metadata
+updates such as entry title changes refresh the action choices in place when the
+client still matches the current configuration. Unload first
 unloads the platforms, then clears the local response cache, retires the
 client, drains owned speech tasks and refreshes service target descriptions.
 Text already sent to Groq can still return to its caller. Retirement clears

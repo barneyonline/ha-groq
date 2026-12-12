@@ -9,6 +9,7 @@ from homeassistant.components.tts import SpeechManager
 
 from custom_components.groq import tts
 from custom_components.groq.const import ORPHEUS_ARABIC_MODEL, ORPHEUS_ENGLISH_MODEL
+from custom_components.groq.usage import GroqUsage
 
 from .test_foundation import DummyEntry
 from .test_groq import PCM_WAV_BYTES
@@ -20,7 +21,8 @@ from .test_groq import PCM_WAV_BYTES
 def speech_entity(hass, request):
     model, voice = request.param
     client = SimpleNamespace(
-        async_synthesize_speech=AsyncMock(return_value=PCM_WAV_BYTES)
+        usage=GroqUsage(),
+        async_synthesize_speech=AsyncMock(return_value=PCM_WAV_BYTES),
     )
     return tts.GroqTTSEntity(
         hass, DummyEntry(), client, {"model": model, "voice": voice}

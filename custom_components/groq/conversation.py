@@ -139,6 +139,14 @@ class GroqConversationEntity(ConversationEntity):
         chat_log: conversation.ChatLog,
     ) -> ConversationResult:
         """Generate an Assist response."""
+        with self._client.usage.measure("conversation"):
+            return await self._async_run_conversation(user_input, chat_log)
+
+    async def _async_run_conversation(
+        self,
+        user_input: ConversationInput,
+        chat_log: conversation.ChatLog,
+    ) -> ConversationResult:
         system_prompt = service_system_prompt(self._config_entry, self._service_data)
         try:
             await chat_log.async_provide_llm_data(

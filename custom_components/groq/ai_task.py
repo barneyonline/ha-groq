@@ -443,6 +443,14 @@ class GroqAITaskEntity(AITaskEntity):
         chat_log: conversation.ChatLog,
     ) -> GenDataTaskResult:
         """Generate data for a Home Assistant AI task."""
+        with self._client.usage.measure("ai_task"):
+            return await self._async_run_ai_task(task, chat_log)
+
+    async def _async_run_ai_task(
+        self,
+        task: GenDataTask,
+        chat_log: conversation.ChatLog,
+    ) -> GenDataTaskResult:
         instructions = task.instructions
         schema = None
         schema_name = service_schema_name(

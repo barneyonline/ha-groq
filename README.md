@@ -27,7 +27,7 @@
 - **Speech recognition:** Voice pipelines, recorded-audio transcription with optional [long recording support](docs/user-guide.md#long-recordings) and translation into English.
 - **Text-to-speech:** English and Saudi Arabic Orpheus voices, model-specific language and playback options and optional Long TTS.
 - **Image recognition:** Analyze camera and media images, extract text or return [structured camera results](docs/user-guide.md#structured-camera-analysis) for automations.
-- **Usage and diagnostics:** Optional token and response-time sensors, local caching and per-service rate-limit protection. Matching text and vision cache misses can share an in-flight request. Large cache operations wait for executor capacity.
+- **Usage and diagnostics:** Optional token and provider response-time sensors, [local operation timings](docs/user-guide.md#usage-sensors), local caching and per-service rate-limit protection. Matching text and vision cache misses can share an in-flight request. Large cache operations wait for executor capacity.
 
 ## At a glance
 

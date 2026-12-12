@@ -17,6 +17,7 @@ from custom_components.groq.ai_task import GroqAITaskEntity
 from custom_components.groq.api import TextGenerationRequest
 from custom_components.groq.model_registry import GroqModelRegistry
 from custom_components.groq.text_generation import async_request_context_window_error
+from custom_components.groq.usage import GroqUsage
 
 from .test_foundation import DummyEntry
 from .test_transport_architecture import Hass
@@ -51,7 +52,7 @@ async def test_no_tool_ai_task_reuses_large_history_estimate(
             conversation.UserContent(content="Summarize"),
         ],
     )
-    provider = AsyncMock()
+    provider = AsyncMock(usage=GroqUsage())
     entity = GroqAITaskEntity(
         hass,
         DummyEntry(),

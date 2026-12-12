@@ -1,17 +1,22 @@
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.groq.diagnostics import (
     async_get_config_entry_diagnostics,
     async_get_device_diagnostics,
 )
+from custom_components.groq.runtime import build_runtime
+from custom_components.groq.usage import GroqUsage
 
 
 class DummyEntry:
+    entry_id = "diagnostics"
     data: ClassVar[dict[str, object]] = {
         "api_key": "secret-key",
         "url": "https://user:secret@example.test/openai/v1/audio/speech",
@@ -35,8 +40,8 @@ class DummyEntry:
 
 
 @pytest.mark.asyncio
-async def test_config_entry_diagnostics_redacts_api_keys() -> None:
-    diagnostics = await async_get_config_entry_diagnostics(None, DummyEntry())
+async def test_config_entry_diagnostics_redacts_api_keys(hass) -> None:
+    diagnostics = await async_get_config_entry_diagnostics(hass, DummyEntry())
 
     assert diagnostics["entry_data"]["api_key"] == "**REDACTED**"
     assert diagnostics["options"]["api_key"] == "**REDACTED**"
@@ -73,8 +78,9 @@ async def test_config_entry_diagnostics_redacts_api_keys() -> None:
 
 
 @pytest.mark.asyncio
-async def test_config_entry_diagnostics_defaults_legacy_entry_to_tts() -> None:
+async def test_config_entry_diagnostics_defaults_legacy_entry_to_tts(hass) -> None:
     entry = SimpleNamespace(
+        entry_id="diagnostics",
         data={
             "api_key": "secret-key",
             "url": "https://api.groq.com/openai/v1/audio/speech",
@@ -84,7 +90,7 @@ async def test_config_entry_diagnostics_defaults_legacy_entry_to_tts() -> None:
         options={},
     )
 
-    diagnostics = await async_get_config_entry_diagnostics(None, entry)
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
 
     assert diagnostics["summary"]["enabled_features"] == ["text_to_speech"]
     assert diagnostics["summary"]["text_to_speech_enabled"] is True
@@ -95,10 +101,16 @@ async def test_config_entry_diagnostics_defaults_legacy_entry_to_tts() -> None:
 
 
 @pytest.mark.asyncio
-async def test_config_entry_diagnostics_account_only_entry_has_no_services() -> None:
-    entry = SimpleNamespace(data={"api_key": "secret-key", "name": "Groq"}, options={})
+async def test_config_entry_diagnostics_account_only_entry_has_no_services(
+    hass,
+) -> None:
+    entry = SimpleNamespace(
+        entry_id="diagnostics",
+        data={"api_key": "secret-key", "name": "Groq"},
+        options={},
+    )
 
-    diagnostics = await async_get_config_entry_diagnostics(None, entry)
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
 
     assert diagnostics["summary"]["enabled_features"] == []
     assert diagnostics["summary"]["text_to_speech_enabled"] is False
@@ -106,8 +118,9 @@ async def test_config_entry_diagnostics_account_only_entry_has_no_services() -> 
 
 
 @pytest.mark.asyncio
-async def test_config_entry_diagnostics_summarizes_service_subentries() -> None:
+async def test_config_entry_diagnostics_summarizes_service_subentries(hass) -> None:
     entry = SimpleNamespace(
+        entry_id="diagnostics",
         data={"api_key": "secret-key", "name": "Groq"},
         options={},
         subentries={
@@ -140,7 +153,7 @@ async def test_config_entry_diagnostics_summarizes_service_subentries() -> None:
         },
     )
 
-    diagnostics = await async_get_config_entry_diagnostics(None, entry)
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
 
     assert diagnostics["summary"]["service_counts"] == {
         "text_generation": 1,
@@ -165,7 +178,7 @@ async def test_config_entry_diagnostics_summarizes_service_subentries() -> None:
 
 
 @pytest.mark.asyncio
-async def test_device_diagnostics_adds_device_context() -> None:
+async def test_device_diagnostics_adds_device_context(hass) -> None:
     device = SimpleNamespace(
         identifiers={("groq", "abc")},
         name="Groq",
@@ -173,22 +186,61 @@ async def test_device_diagnostics_adds_device_context() -> None:
         model="canopylabs/orpheus-v1-english",
     )
 
-    diagnostics = await async_get_device_diagnostics(None, DummyEntry(), device)
+    diagnostics = await async_get_device_diagnostics(hass, DummyEntry(), device)
 
     assert diagnostics["entry_data"]["api_key"] == "**REDACTED**"
     assert diagnostics["device"]["identifiers"] == [("groq", "abc")]
     assert diagnostics["device"]["manufacturer"] == "Groq"
 
 
-@pytest.mark.asyncio
-async def test_loaded_entry_exposes_rate_limit_summary():
-    from custom_components.groq.rate_limit import GroqRateLimiter
+@pytest.fixture
+def runtime_entry(hass):
+    """Build the account runtime without performing provider discovery."""
+    entry = MockConfigEntry(domain="groq", data={"api_key": "test-key"})
+    entry.add_to_hass(hass)
+    entry.runtime_data = build_runtime(hass, entry)
+    return entry
 
-    limiter = GroqRateLimiter()
-    entry = DummyEntry()
-    entry.runtime_data = SimpleNamespace(rate_limiter=limiter)
+
+@pytest.mark.asyncio
+async def test_loaded_entry_exposes_rate_limit_summary(hass, runtime_entry):
+    limiter = runtime_entry.runtime_data.rate_limiter
     limiter.update_from_headers(None, {"x-ratelimit-limit-tokens": "8000"})
-    result = await async_get_config_entry_diagnostics(None, entry)
+    result = await async_get_config_entry_diagnostics(hass, runtime_entry)
     assert result["summary"]["rate_limits"]["last_response_limits"] == {
         "limit_tokens": "8000"
     }
+
+
+def test_operation_timings_include_interrupted_calls_and_ignore_late_results(
+    monkeypatch,
+):
+    """Account timings survive failures without retaining content or stale work."""
+    ticks = iter([1, 5, 6, 7, 8, 9])
+    monkeypatch.setattr(
+        "custom_components.groq.usage.perf_counter", lambda: next(ticks)
+    )
+    usage = GroqUsage()
+    with pytest.raises(asyncio.CancelledError), usage.measure("tts"):
+        raise asyncio.CancelledError
+    with usage.measure("tts"):
+        pass
+    assert usage.timings == {
+        "tts": {"attempts": 2, "last_seconds": 1, "max_seconds": 4}
+    }
+    with usage.measure("stt"):
+        usage.close()
+    assert not usage.timings
+
+
+@pytest.mark.asyncio
+async def test_diagnostic_timings_are_independent_snapshots(hass, runtime_entry):
+    """Changing exported statistics cannot corrupt the next request count."""
+    usage = runtime_entry.runtime_data.client.usage
+    with usage.measure("tts"):
+        pass
+    diagnostics = await async_get_config_entry_diagnostics(hass, runtime_entry)
+    diagnostics["summary"]["operation_timings"]["tts"]["attempts"] = 99
+    with usage.measure("tts"):
+        pass
+    assert usage.timings["tts"]["attempts"] == 2

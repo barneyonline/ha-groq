@@ -24,6 +24,7 @@ from custom_components.groq.errors import GroqApiError
 
 from custom_components.groq.stt import GroqSTTEntity
 from custom_components.groq.tts import GroqTTSEntity
+from custom_components.groq.usage import GroqUsage
 
 from .test_foundation import DummyEntry
 
@@ -45,7 +46,9 @@ async def test_stt_wav_preserves_stream_frames_and_metadata(
     rate, channels, bits, monkeypatch, caplog
 ):
     frames = bytes(range(24)) * 4
-    client = Mock(async_transcribe_audio=AsyncMock(return_value="Recognized"))
+    client = Mock(
+        usage=GroqUsage(), async_transcribe_audio=AsyncMock(return_value="Recognized")
+    )
     entity = GroqSTTEntity(DummyEntry(), {"model": "whisper-large-v3"}, client)
 
     async def stream():
@@ -85,7 +88,9 @@ async def test_stt_wav_preserves_stream_frames_and_metadata(
 
 async def test_stt_ogg_passes_container_through_unchanged():
     container = b"OggS\x00\x02opaque-opus-container"
-    client = Mock(async_transcribe_audio=AsyncMock(return_value="Recognized"))
+    client = Mock(
+        usage=GroqUsage(), async_transcribe_audio=AsyncMock(return_value="Recognized")
+    )
     entity = GroqSTTEntity(DummyEntry(), {"language": "fr"}, client)
 
     async def stream():
@@ -142,6 +147,7 @@ async def test_real_ffmpeg_conversion_and_stitching(
 ):
     """Exercise the bundled ffmpeg and inspect its output with ffprobe."""
     client = Mock(
+        usage=GroqUsage(),
         async_synthesize_speech=AsyncMock(return_value=tone_wav()),
         check_tts_batch=Mock(),
     )
@@ -218,7 +224,9 @@ async def test_mulaw_duration_after_ha_mp3_conversion(
 ):
     """Preserve one second of native or transcoded mu-law through HA playback."""
     source = b"\xff" * (rate or 8000) if native else tone_wav()
-    client = Mock(async_synthesize_speech=AsyncMock(return_value=source))
+    client = Mock(
+        usage=GroqUsage(), async_synthesize_speech=AsyncMock(return_value=source)
+    )
     entity = GroqTTSEntity(
         hass,
         DummyEntry(),
@@ -298,7 +306,7 @@ async def test_large_wav_drops_input_storage_before_transcription():
     entity = GroqSTTEntity(
         DummyEntry(),
         {"model": "whisper-large-v3"},
-        Mock(async_transcribe_audio=transcribe),
+        Mock(usage=GroqUsage(), async_transcribe_audio=transcribe),
     )
     metadata = stt.SpeechMetadata(
         language="en-US",

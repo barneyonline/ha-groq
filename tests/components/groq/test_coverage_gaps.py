@@ -206,8 +206,9 @@ from custom_components.groq.text_generation import (
     schema_to_json_schema,
 )
 from custom_components.groq.tts import GroqTTSEntity
+from custom_components.groq.usage import GroqUsage
 
-from .test_foundation import DummyChatLog, DummyConversationInput
+from .test_foundation import DummyChatLog, DummyConversationInput, service_call
 
 from .unit_helpers import unit_hass_data
 
@@ -717,6 +718,7 @@ class DummyClient:
     can_update_repairs = True
 
     def __init__(self):
+        self.usage = GroqUsage()
         self.requests = []
         self.text = "plain text"
         self.structured = {
@@ -752,10 +754,6 @@ class DummyClient:
     async def async_transcribe_audio(self, **kwargs):
         self.requests.append(kwargs)
         return "transcribed"
-
-
-def service_call(data):
-    return SimpleNamespace(data=data)
 
 
 def test_api_payload_and_extractors_cover_optional_shapes():
@@ -2917,7 +2915,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                 ATTR_PROMPT: "p",
                 ATTR_SCHEMA: {"type": "object"},
                 ATTR_REASONING_EFFORT: "low",
-            }
+            },
+            service="generate_structured",
         )
     )
     assert structured["data"] == {"ok": True}
@@ -2929,7 +2928,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                 ATTR_PROMPT: "p",
                 ATTR_SCHEMA: {"type": "object"},
                 ATTR_REASONING_EFFORT: "low",
-            }
+            },
+            service="generate_structured",
         )
     )
     assert cached_structured["cached"] is True
@@ -2940,7 +2940,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                 ATTR_SERVICE_ID: "text-id",
                 ATTR_PROMPT: "plain",
                 CONF_MODEL: "llama-3.1-8b-instant",
-            }
+            },
+            service="generate_structured",
         )
     )
     assert plain_text_output["text"] == "plain text"
@@ -2953,7 +2954,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                     ATTR_PROMPT: "bad",
                     ATTR_SCHEMA: {"type": "object"},
                     CONF_MODEL: "llama-3.1-8b-instant",
-                }
+                },
+                service="generate_structured",
             )
         )
     with pytest.raises(ServiceValidationError, match="response_format"):
@@ -2967,7 +2969,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                     ATTR_REQUEST_BODY_OPTIONS: {
                         "response_format": {"type": "json_schema"}
                     },
-                }
+                },
+                service="generate_structured",
             )
         )
     with pytest.raises(ServiceValidationError, match="reasoning options"):
@@ -2979,7 +2982,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                     ATTR_PROMPT: "bad",
                     CONF_MODEL: "llama-3.1-8b-instant",
                     ATTR_REQUEST_BODY_OPTIONS: {"reasoning_effort": "low"},
-                }
+                },
+                service="generate_structured",
             )
         )
     model_configuration_issues = []
@@ -3023,7 +3027,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                     ATTR_SERVICE_ID: "text-id",
                     ATTR_PROMPT: "x" * 30,
                     CONF_MODEL: "tiny-text",
-                }
+                },
+                service="generate_structured",
             )
         )
     runtime.model_registry = original_registry
@@ -3078,7 +3083,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                 ATTR_SERVICE_ID: "vision-id",
                 ATTR_PROMPT: "p",
                 ATTR_IMAGE_URL: "https://example.test/image.jpg",
-            }
+            },
+            service="analyze_image",
         )
     )
     assert analyzed["text"] == "image text"
@@ -3089,7 +3095,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                 ATTR_SERVICE_ID: "vision-id",
                 ATTR_PROMPT: "p",
                 ATTR_IMAGE_URL: "https://example.test/image.jpg",
-            }
+            },
+            service="analyze_image",
         )
     )
     assert cached_analyzed["cached"] is True
@@ -3100,7 +3107,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                 ATTR_SERVICE_ID: "vision-id",
                 ATTR_PROMPT: "p",
                 ATTR_IMAGE_URL: "https://example.test/image.jpg",
-            }
+            },
+            service="extract_text_from_image",
         )
     )
     assert ocr["text"] == "image text"
@@ -3111,7 +3119,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                 ATTR_SERVICE_ID: "vision-id",
                 ATTR_PROMPT: "p",
                 ATTR_IMAGE_URL: "https://example.test/image.jpg",
-            }
+            },
+            service="extract_text_from_image",
         )
     )
     assert cached_ocr["cached"] is True
@@ -3124,7 +3133,8 @@ async def test_services_handlers_and_registration_cover_remaining_paths(
                 ATTR_SERVICE_ID: "stt-id",
                 ATTR_AUDIO_PATH: str(audio_path),
                 ATTR_PROMPT: "Home Assistant device names",
-            }
+            },
+            service="transcribe_audio",
         )
     )
     assert transcription == {
@@ -3966,7 +3976,7 @@ async def test_ai_task_and_conversation_setup_properties():
 async def test_tts_entity_and_api_remaining_paths(monkeypatch):
     entry = DummyEntry()
     entry.data = {"unique_id": "entry-uid", "model": "m", "voice": "v", "url": "url"}
-    client = SimpleNamespace(calls=[])
+    client = SimpleNamespace(calls=[], usage=GroqUsage())
 
     async def async_synthesize_speech(request):
         client.calls.append(request)
@@ -4003,7 +4013,9 @@ async def test_tts_entity_and_api_remaining_paths(monkeypatch):
     async def cancelled_tts(request):
         raise asyncio.CancelledError
 
-    cancel_client = SimpleNamespace(async_synthesize_speech=cancelled_tts)
+    cancel_client = SimpleNamespace(
+        usage=GroqUsage(), async_synthesize_speech=cancelled_tts
+    )
     cancel_entity = GroqTTSEntity(DummyHass(), entry, cancel_client, {})
     with pytest.raises(asyncio.CancelledError):
         await cancel_entity.async_get_tts_audio("hello", "en")

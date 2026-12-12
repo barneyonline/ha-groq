@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### 🔧 Improvements
+
+- Show attempt counts and elapsed times for model discovery, generation, Assist, AI Tasks and speech operations in account diagnostics.
+- Track setup attempts, completions and the last start time across reloads in account diagnostics.
+- Limit model discovery during setup to eight seconds before Home Assistant retries.
+
+### 🐛 Bug fixes
+
+- Preserve cached responses and usage measurements when changing only the Home Assistant entry title.
+
 ## v2.5.0 - 2026-12-12
 
 ### 🚧 Breaking changes

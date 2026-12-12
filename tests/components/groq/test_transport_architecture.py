@@ -38,6 +38,7 @@ from custom_components.groq.rate_limit import (
     _guard_delay_seconds,
 )
 from custom_components.groq.tts import _normalize_sample_rate, _normalize_speed
+from custom_components.groq.usage import GroqUsage
 
 from .unit_helpers import unit_hass_data
 
@@ -1154,7 +1155,9 @@ async def test_long_tts_spools_in_order_before_synthesizing_next_chunk(
         Hass(),
         SimpleNamespace(unique_id="test", options={}, data={}),
         SimpleNamespace(
-            check_tts_batch=lambda _: None, async_synthesize_speech=synthesize
+            usage=GroqUsage(),
+            check_tts_batch=lambda _: None,
+            async_synthesize_speech=synthesize,
         ),
         {
             tts.CONF_MODEL: "fake",
