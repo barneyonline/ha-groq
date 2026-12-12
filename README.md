@@ -99,7 +99,7 @@ Install Groq from the Marketplace and restart Home Assistant if prompted.
 1. Go to **Settings → Devices & services → Add integration → Groq**.
 2. Add your [Groq API key](https://console.groq.com/), then add Text Generation, Speech-to-Text, Text-to-Speech or Image Recognition services.
 
-Requires **Home Assistant 2026.11.0+**, a Groq API key and internet access. Some audio processing options require `ffmpeg`.
+Requires **Home Assistant 2026.12.0+**, a Groq API key and internet access. Some audio processing options require `ffmpeg`.
 
 ## Documentation
 

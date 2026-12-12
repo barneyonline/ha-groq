@@ -36,7 +36,7 @@ from custom_components.groq.feature_registry import GroqFeature, GroqFeatureRegi
 from custom_components.groq.model_registry import GroqModelRegistry
 from custom_components.groq.prompt_cache import GroqPromptCache
 from custom_components.groq.structured import validate_json_schema_data
-from custom_components.groq.text_generation import request_context_window_error
+from custom_components.groq.text_generation import async_request_context_window_error
 
 from .test_foundation import (
     DummyEntry,
@@ -306,7 +306,8 @@ async def test_inline_image_validation_runs_outside_event_loop(hass, monkeypatch
     )
 
 
-def test_inline_images_are_not_counted_as_base64_text_tokens():
+@pytest.mark.asyncio
+async def test_inline_images_are_not_counted_as_base64_text_tokens(hass):
     """Image transport must not reject otherwise small prompts locally."""
     registry = GroqModelRegistry()
     request = TextGenerationRequest(
@@ -325,9 +326,10 @@ def test_inline_images_are_not_counted_as_base64_text_tokens():
             }
         ],
     )
-    assert request_context_window_error(registry, request) is None
+    assert await async_request_context_window_error(hass, registry, request) is None
     assert (
-        request_context_window_error(
+        await async_request_context_window_error(
+            hass,
             registry,
             TextGenerationRequest(prompt="x" * 600_000, model="llama-3.1-8b-instant"),
         )

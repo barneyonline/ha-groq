@@ -1,6 +1,8 @@
 """Regression tests for the Docker test runner lifecycle."""
 
+import os
 from pathlib import Path
+import subprocess
 
 REPOSITORY_ROOT = Path(__file__).parents[2]
 
@@ -15,7 +17,6 @@ def test_environment_fingerprint_covers_docker_build_inputs() -> None:
         "devtools/docker/docker-compose.yml",
         "devtools/docker/requirements-dev.txt",
         "devtools/docker/requirements-min-ha.txt",
-        "devtools/docker/requirements-compatibility.txt",
         "scripts/verify_test_environment.py",
     ):
         assert build_input in runner
@@ -34,3 +35,22 @@ def test_runner_replaces_one_stable_image_per_worktree() -> None:
     assert 'HA_GROQ_TEST_IMAGE="ha-groq-dev:$environment_hash"' not in runner
     assert 'docker image rm "$previous_image_id"' in runner
     assert "io.ha-groq.test-environment-hash" in runner
+
+
+def test_retired_compatibility_profile_only_allows_cleanup(tmp_path: Path) -> None:
+    """Never start the default environment for an obsolete profile command."""
+    docker = tmp_path / "docker"
+    docker.write_text('#!/bin/sh\necho "$COMPOSE_PROJECT_NAME $*"\n')
+    docker.chmod(0o755)
+    env = dict(os.environ, PATH=f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    runner = [str(REPOSITORY_ROOT / "scripts/test"), "--compatibility"]
+    for args in ([], ["python"], ["--stop", "extra"]):
+        result = subprocess.run(runner + args, env=env, capture_output=True, text=True)
+        assert result.returncode == 2
+        assert "retired" in result.stderr
+        assert not result.stdout
+    cleanup = subprocess.check_output([*runner, "--stop"], env=env, text=True)
+    assert cleanup.startswith("ha-groq-")
+    assert cleanup.endswith(
+        "-compatibility compose -f devtools/docker/docker-compose.yml down --remove-orphans\n"
+    )

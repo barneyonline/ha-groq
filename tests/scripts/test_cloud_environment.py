@@ -54,7 +54,7 @@ elif args[:2] == ['image', 'rm']:
 elif args[0] == 'compose':
     operation = args[3]
     if operation == 'config':
-        print(json.dumps({'ha': os.environ.get('HA_VERSION', '2026.11.0')}))
+        print(json.dumps({'ha': os.environ.get('HA_VERSION', '2026.12.0')}))
     elif operation == 'build':
         fingerprint = os.environ['HA_GROQ_TEST_ENVIRONMENT_HASH']
         state.write_text(json.dumps({'id': fingerprint, 'hash': fingerprint}))

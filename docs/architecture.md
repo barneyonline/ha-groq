@@ -193,8 +193,8 @@ claims about actual device or provider performance.
 
 ## Validation and performance evidence
 
-The primary and minimum Docker harnesses currently run HA 2026.11.0 with
-`pytest-homeassistant` 2026.11.0 on a digest-pinned Python 3.14 slim image. Both install an explicit
+The primary and minimum Docker harnesses currently run HA 2026.12.0 with
+`pytest-homeassistant` 2026.12.0 on a digest-pinned Python 3.14 slim image. Both install an explicit
 Core version with its matching helper and verify that version after dependency
 installation, including package consistency. An incompatible `HA_VERSION`
 override fails instead of silently testing a downgraded Core. Component runtime

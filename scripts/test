@@ -21,17 +21,19 @@ fi
 compose_file=devtools/docker/docker-compose.yml
 project_hash=$(printf '%s\n' "$(pwd -P)" | git hash-object --stdin | cut -c1-12)
 case "${1:-}" in
+  --compatibility)
+    shift
+    if [ "$#" -ne 1 ] || [ "$1" != "--stop" ]; then
+      echo 'The compatibility profile is retired. Use scripts/test or scripts/test --compatibility --stop for cleanup.' >&2
+      exit 2
+    fi
+    project_hash="$project_hash-compatibility"
+    ;;
   --minimum)
     shift
     project_hash="$project_hash-minimum"
-    export HA_VERSION=${HA_VERSION:-2026.11.0}
+    export HA_VERSION=${HA_VERSION:-2026.12.0}
     export HA_GROQ_REQUIREMENTS_FILE=requirements-min-ha.txt
-    ;;
-  --compatibility)
-    shift
-    project_hash="$project_hash-compatibility"
-    export HA_VERSION=${HA_VERSION:-2026.12.0b2}
-    export HA_GROQ_REQUIREMENTS_FILE=requirements-compatibility.txt
     ;;
 esac
 rebuild=false
@@ -69,7 +71,6 @@ environment_hash=$(
       devtools/docker/docker-compose.yml \
       devtools/docker/requirements-dev.txt \
       devtools/docker/requirements-min-ha.txt \
-      devtools/docker/requirements-compatibility.txt \
       scripts/verify_test_environment.py
     printf '%s\n' "$resolved_compose_config"
   } | git hash-object --stdin
