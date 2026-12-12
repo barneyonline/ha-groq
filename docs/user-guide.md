@@ -225,7 +225,7 @@ Generation settings.
 
 ## Speech transcription and translation
 
-Select one of the [44 transcription languages](../README.md#voice-languages)
+Select one of the 44 transcription languages
 in the Groq Speech-to-Text service. Match it to the Assist pipeline because
 the saved service language overrides the pipeline language. For multilingual
 households, configure a separate service for each spoken language.
