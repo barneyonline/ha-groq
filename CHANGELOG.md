@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Compatibility changes
 
+- Require Home Assistant 2026.12.0 or newer. Upgrade Home Assistant before updating Groq.
 - Prefer Qwen 3.8 27B for vision and remove retired models from new public suggestions. Existing services keep their model. Review Repairs for unavailable selections, including Compound, and choose a replacement. Browser search requires GPT-OSS 20B or 120B.
 - Count current and historical images together. Qwen 3.8 accepts three and Muse Spark Open accepts five. Encoded image requests must fit in 20 MB.
 - Match Orpheus Assist languages and voices to the selected model. Apply vocal directions only to English. Convert unexpected WAV responses with ffmpeg before playback.

@@ -125,11 +125,10 @@ class GroqUsageSensor(SensorEntity):
     @callback
     def async_entity_id_changed(self, old_entity_id: str) -> None:
         """Keep the service-scoped subscription across an in-place rename."""
+        # Core requires this override to opt into in-place renames.
         # The listener reads self.entity_id when writing state and the usage
         # values are keyed by stable service ID. Neither needs resubscribing.
-        # Core 2026.10 still removes/re-adds entities and has no parent hook.
-        if parent_hook := getattr(super(), "async_entity_id_changed", None):
-            parent_hook(old_entity_id)
+        super().async_entity_id_changed(old_entity_id)
 
     @callback
     def _usage_updated(self) -> None:

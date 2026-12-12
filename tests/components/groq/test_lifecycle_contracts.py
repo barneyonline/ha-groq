@@ -3,10 +3,11 @@
 import asyncio
 from collections.abc import Iterable
 from copy import deepcopy
+from dataclasses import replace
 from datetime import timedelta
 from types import MappingProxyType
 from typing import Any, Self
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 from homeassistant.components.conversation import ChatLog, ConversationInput
@@ -1681,12 +1682,7 @@ async def test_real_account_setup_unload_reload_and_removal(hass):
         assert not own_issues(hass)
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-async def test_reconcile_legacy_and_invalid_persistent_issue_metadata(
-    hass, monkeypatch, legacy
-):
-    if legacy:
-        monkeypatch.delattr(ir, "async_refresh_issues")
+async def test_reconcile_legacy_and_invalid_persistent_issue_metadata(hass):
     entry = account(hass, services=[text_service()])
     registry = ir.async_get(hass)
     for issue_id, metadata in (
@@ -1824,35 +1820,19 @@ async def test_repair_registry_failure_preserves_inference_outcome(
     assert records[0].exc_info[1] is failure
 
 
-async def test_repair_refresh_adopts_ignored_legacy_issue_in_place(hass, monkeypatch):
-    """Check native call arguments even on the currently supported Core minimum."""
+async def test_repair_refresh_adopts_ignored_legacy_issue_in_place(hass):
+    """Adopt a previously unowned account issue without losing dismissal."""
     entry = account(hass, services=[text_service()])
-    # Seed an issue created by the pre-2026.11 integration.
-    with monkeypatch.context() as old_core:
-        # Absence, rather than a None value, selects the legacy create API.
-        old_core.delattr(ir, "async_refresh_issues", raising=False)
-        async_create_model_access_issue(hass, TEXT_MODEL, entry_id=entry.entry_id)
+    async_create_model_access_issue(hass, TEXT_MODEL, entry_id=entry.entry_id)
     registry = ir.async_get(hass)
     issue_id = next(iter(own_issues(hass)))[1]
-    ir.async_ignore_issue(hass, "groq", issue_id, True)
-    original = registry.async_get_issue("groq", issue_id)
-    create_issue = ir.async_create_issue
-    native_ownership = []
-
-    def create_owned_issue(*args, **kwargs):
-        native_ownership.append(kwargs["config_entry_id"])
-        # On 2026.10, mock just the new keyword boundary, retaining the real
-        # registry's create/update/ignore behavior. Native tests below use it as-is.
-        if not hasattr(original, "config_entry_id"):
-            kwargs.pop("config_entry_id")
-        return create_issue(*args, **kwargs)
-
-    refresh = MagicMock()
-    monkeypatch.setattr(ir, "async_refresh_issues", refresh, raising=False)
-    monkeypatch.setattr(ir, "async_create_issue", create_owned_issue)
+    key = ("groq", issue_id)
+    ir.async_ignore_issue(hass, *key, True)
+    original = registry.issues[key] = replace(
+        registry.issues[key], config_entry_id=None
+    )
     async_reconcile_entry_issues(hass, entry)
-    refresh.assert_called_once_with(hass, "groq", issue_ids={issue_id: original})
-    assert native_ownership == [entry.entry_id]
+    assert registry.issues[key].config_entry_id == entry.entry_id
     retained = registry.async_get_issue("groq", issue_id)
     assert retained.created == original.created
     assert retained.dismissed_version == original.dismissed_version
@@ -1860,23 +1840,13 @@ async def test_repair_refresh_adopts_ignored_legacy_issue_in_place(hass, monkeyp
     assert retained.translation_placeholders == original.translation_placeholders
 
 
-@pytest.mark.parametrize("supports_subentry", [False, True])
-async def test_native_repair_creation_links_every_entry_issue(
-    hass, monkeypatch, supports_subentry
-):
-    """Exercise both Core ownership APIs and resolve legacy service identifiers."""
+async def test_native_repair_creation_links_every_entry_issue(hass):
+    """Check account and service ownership and resolve legacy service identifiers."""
     stored_service = text_service()
     stored_service["data"]["unique_id"] = "legacy-text-service"
     entry = account(hass, services=[stored_service, voice_service()])
     service = service_data_for_type(entry, "text_generation")[0]
     voice = service_data_for_type(entry, "text_to_speech")[0]
-    create = Mock()
-    if supports_subentry:
-        monkeypatch.setattr(ir.IssueEntry, "config_subentry_id", None, raising=False)
-    else:
-        monkeypatch.delattr(ir.IssueEntry, "config_subentry_id", raising=False)
-    monkeypatch.setattr(ir, "async_refresh_issues", MagicMock(), raising=False)
-    monkeypatch.setattr(ir, "async_create_issue", create)
     async_create_ffmpeg_missing_issue(hass, entry, voice)
     async_create_model_access_issue(
         hass, TEXT_MODEL, "text-service", entry_id=entry.entry_id
@@ -1893,24 +1863,15 @@ async def test_native_repair_creation_links_every_entry_issue(
         entry_id="removed-account",
         subentry_id="text-service",
     )
-    service_issues, account_issues = (
-        create.call_args_list[:3],
-        create.call_args_list[3:],
-    )
-    assert len(service_issues) == 3
-    assert len(account_issues) == 1
-    assert all(
-        call.kwargs["config_entry_id"] == entry.entry_id
-        for call in create.call_args_list
-    )
-    for call, owner in zip(
-        service_issues, ("voice", "text-service", "text-service"), strict=True
-    ):
-        if supports_subentry:
-            assert call.kwargs["config_subentry_id"] == owner
-        else:
-            assert "config_subentry_id" not in call.kwargs
-    assert all("config_subentry_id" not in call.kwargs for call in account_issues)
+    issues = own_issues(hass).values()
+    assert len(issues) == 4
+    assert all(issue.config_entry_id == entry.entry_id for issue in issues)
+    assert {(issue.translation_key, issue.config_subentry_id) for issue in issues} == {
+        ("ffmpeg_missing", "voice"),
+        ("model_access", "text-service"),
+        ("model_configuration", "text-service"),
+        ("model_access", None),
+    }
 
 
 @pytest.mark.parametrize("after_removal", ["reconcile", "failure", "success"])
@@ -2002,10 +1963,6 @@ async def test_reconcile_drops_repair_when_owned_service_loses_legacy_id(hass):
     assert not own_issues(hass)
 
 
-@pytest.mark.skipif(
-    not hasattr(ir.IssueEntry, "config_subentry_id"),
-    reason="Requires Core 2026.12 issue API",
-)
 async def test_existing_service_repair_adopts_subentry_and_keeps_dismissal(
     hass, monkeypatch
 ):
@@ -2063,7 +2020,7 @@ async def test_sensor_rename_calls_parent_without_resubscribing(hass):
     entity.hass = hass
     entity.entity_id = "sensor.renamed"
     with (
-        patch.object(SensorEntity, "async_entity_id_changed", create=True) as parent,
+        patch.object(SensorEntity, "async_entity_id_changed") as parent,
         patch.object(usage, "subscribe", wraps=usage.subscribe) as subscribe,
     ):
         await entity.async_added_to_hass()
@@ -2073,13 +2030,8 @@ async def test_sensor_rename_calls_parent_without_resubscribing(hass):
         assert len(usage._listeners) == 1
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-async def test_ignored_repairs_survive_reload_and_clear_only_after_recovery(
-    hass, monkeypatch, legacy
-):
+async def test_ignored_repairs_survive_reload_and_clear_only_after_recovery(hass):
     """Neither reload nor configuration reconciliation rechecks failed requests."""
-    if legacy:
-        monkeypatch.delattr(ir, "async_refresh_issues", raising=False)
     entry = account(
         hass,
         services=[text_service()],
@@ -2120,9 +2072,6 @@ async def test_ignored_repairs_survive_reload_and_clear_only_after_recovery(
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-@pytest.mark.skipif(
-    not hasattr(ir, "async_refresh_issues"), reason="Requires Core 2026.11 issue API"
-)
 async def test_native_repair_refresh_and_config_entry_ownership(hass):
     """Exercise actual Core refresh, ownership, disabled visibility and removal."""
     first = account(hass, services=[text_service(), voice_service()])
@@ -2167,33 +2116,25 @@ async def test_native_repair_refresh_and_config_entry_ownership(hass):
     assert not own_issues(hass)
 
 
-@pytest.mark.parametrize("emulate_native_ownership", [False, True])
-async def test_startup_adopts_legacy_repairs_before_account_setup(
-    hass, monkeypatch, emulate_native_ownership
-):
-    native = hasattr(ir, "async_refresh_issues")
-    if emulate_native_ownership == native:
-        pytest.skip("Tests the native API or the compatibility test double")
+async def test_startup_adopts_legacy_repairs_before_account_setup(hass):
     disabled = account(
         hass, services=[text_service()], disabled_by=ConfigEntryDisabler.USER
     )
     enabled = account(hass, entry_id="account-b", services=[text_service()])
-    with monkeypatch.context() as old_core:
-        old_core.delattr(ir, "async_refresh_issues", raising=False)
-        for entry in (disabled, enabled):
-            service = service_data_for_type(entry, "text_generation")[0]
-            async_create_model_access_issue(
-                hass, TEXT_MODEL, service["unique_id"], entry_id=entry.entry_id
-            )
+    for entry in (disabled, enabled):
+        service = service_data_for_type(entry, "text_generation")[0]
+        async_create_model_access_issue(
+            hass, TEXT_MODEL, service["unique_id"], entry_id=entry.entry_id
+        )
     registry = ir.async_get(hass)
+    for key, issue in own_issues(hass).items():
+        registry.issues[key] = replace(
+            issue, config_entry_id=None, config_subentry_id=None
+        )
     originals = own_issues(hass)
     assert len(originals) == 2
-    if emulate_native_ownership:
-        monkeypatch.setattr(ir, "async_refresh_issues", MagicMock(), raising=False)
     with (
-        patch.object(
-            ir, "async_create_issue", wraps=ir.async_create_issue if native else None
-        ) as create,
+        patch.object(ir, "async_create_issue", wraps=ir.async_create_issue) as create,
         patch.object(
             GroqApiClient, "async_list_models", side_effect=GroqApiError("offline")
         ) as list_models,
@@ -2207,14 +2148,13 @@ async def test_startup_adopts_legacy_repairs_before_account_setup(
         disabled.entry_id,
         enabled.entry_id,
     }
-    if native:
-        for key, original in originals.items():
-            issue = registry.issues[key]
-            assert issue.config_entry_id == original.data["entry_id"]
-            assert issue.created == original.created
-            assert registry.async_is_hidden(issue) == (
-                issue.config_entry_id == disabled.entry_id
-            )
+    for key, original in originals.items():
+        issue = registry.issues[key]
+        assert issue.config_entry_id == original.data["entry_id"]
+        assert issue.created == original.created
+        assert registry.async_is_hidden(issue) == (
+            issue.config_entry_id == disabled.entry_id
+        )
 
 
 async def test_startup_clears_stored_repairs_for_removed_services_while_offline(hass):
@@ -2302,13 +2242,9 @@ async def test_usage_sensor_registry_rename_keeps_subscription_until_unload(hass
                 assert hass.states.get(old_id) is None
                 assert len(usage._listeners) == 1
                 assert hass.states.get(new_id).state == "1"
-            # Core 2026.10 uses remove/add; Core 2026.11 must preserve the listener.
-            from homeassistant.helpers.entity import Entity
-
-            if hasattr(Entity, "async_entity_id_changed"):
-                subscribe.assert_not_called()
-                added.assert_not_awaited()
-                removed.assert_not_awaited()
+            subscribe.assert_not_called()
+            added.assert_not_awaited()
+            removed.assert_not_awaited()
         with patch.object(
             entity, "async_write_ha_state", wraps=entity.async_write_ha_state
         ) as write:
@@ -2324,13 +2260,8 @@ async def test_usage_sensor_registry_rename_keeps_subscription_until_unload(hass
             write.assert_not_called()
 
 
-@pytest.mark.parametrize("native_boundary", [False, True])
-async def test_inactive_unowned_ignored_repair_keeps_dismissal(
-    hass, monkeypatch, native_boundary
-):
+async def test_inactive_unowned_ignored_repair_keeps_dismissal(hass):
     """Core's stored dismissal can lack all the old issue metadata."""
-    from dataclasses import replace
-
     entry = account(hass, services=[text_service()])
     async_create_model_access_issue(hass, TEXT_MODEL, entry_id=entry.entry_id)
     registry = ir.async_get(hass)
@@ -2344,21 +2275,11 @@ async def test_inactive_unowned_ignored_repair_keeps_dismissal(
         "severity": None,
         "translation_key": None,
     }
-    if hasattr(original, "config_entry_id"):
-        values["config_entry_id"] = None
-    registry.issues[("groq", issue_id)] = inactive = replace(original, **values)
-    with monkeypatch.context() as api:
-        refresh = MagicMock()
-        if native_boundary:
-            api.setattr(ir, "async_refresh_issues", refresh, raising=False)
-        else:
-            api.delattr(ir, "async_refresh_issues", raising=False)
-        async_reconcile_entry_issues(hass, entry)
-        assert registry.async_get_issue("groq", issue_id) is inactive
-        if native_boundary:
-            refresh.return_value.__enter__.return_value.async_keep.assert_called_once_with(
-                [issue_id]
-            )
+    registry.issues[("groq", issue_id)] = inactive = replace(
+        original, config_entry_id=None, **values
+    )
+    async_reconcile_entry_issues(hass, entry)
+    assert registry.async_get_issue("groq", issue_id) is inactive
     async_create_model_access_issue(hass, TEXT_MODEL, entry_id=entry.entry_id)
     recreated = registry.async_get_issue("groq", issue_id)
     assert recreated.active
@@ -2374,35 +2295,19 @@ async def test_inactive_unowned_ignored_repair_keeps_dismissal(
         {"translation_key": None},
     ],
 )
-async def test_incomplete_legacy_repair_waits_for_real_check(
-    hass, monkeypatch, incomplete
-):
+async def test_incomplete_legacy_repair_waits_for_real_check(hass, incomplete):
     """Do not turn an inactive or incomplete record into an asserted failure."""
-    from dataclasses import replace
-
     entry = account(hass, services=[text_service()])
     async_create_model_access_issue(hass, TEXT_MODEL, entry_id=entry.entry_id)
     registry = ir.async_get(hass)
     issue_id = next(iter(own_issues(hass)))[1]
     original = registry.async_get_issue("groq", issue_id)
-    if hasattr(original, "config_entry_id"):
-        incomplete = {**incomplete, "config_entry_id": None}
+    incomplete = {**incomplete, "config_entry_id": None}
     registry.issues[("groq", issue_id)] = original = replace(original, **incomplete)
-    refresh = MagicMock()
-    monkeypatch.setattr(ir, "async_refresh_issues", refresh, raising=False)
-    create = Mock()
-    monkeypatch.setattr(ir, "async_create_issue", create)
     async_reconcile_entry_issues(hass, entry)
-    create.assert_not_called()
-    refresh.return_value.__enter__.return_value.async_keep.assert_called_once_with(
-        [issue_id]
-    )
     assert registry.async_get_issue("groq", issue_id) is original
 
 
-@pytest.mark.skipif(
-    not hasattr(ir, "async_refresh_issues"), reason="Requires Core 2026.11 issue API"
-)
 async def test_native_refresh_cancels_stale_deletes_if_reconciliation_fails(
     hass, expected_repair_errors
 ):
@@ -2662,11 +2567,8 @@ async def test_retirement_repair_requires_discovery_and_respects_enterprise(hass
     assert entry.subentries["text-service"].data["model"] == model
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-async def test_catalogue_changes_preserve_inference_denial(hass, monkeypatch, legacy):
+async def test_catalogue_changes_preserve_inference_denial(hass):
     """Only a successful inference can resolve this service's permission error."""
-    if legacy:
-        monkeypatch.delattr(ir, "async_refresh_issues", raising=False)
     model = "llama-3.3-70b-versatile"
     entry = account(hass, services=[text_service(model=model)])
     async_create_model_access_issue(
