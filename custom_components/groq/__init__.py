@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import partial
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
@@ -13,6 +14,7 @@ from homeassistant.exceptions import (
     ConfigEntryError,
     ConfigEntryNotReady,
 )
+from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .api import async_preload_clientsession_helper
@@ -21,7 +23,9 @@ from .entity import service_entity_unique_id
 from .feature_registry import FEATURE_DESCRIPTORS
 from .repairs import async_reconcile_entry_issues, async_reconcile_startup_issues
 from .runtime import (
+    SETUP_STATS,
     GroqRuntimeData,
+    SetupStats,
     async_hydrate_runtime_model_registry,
     build_runtime,
 )
@@ -47,9 +51,16 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: GroqConfigEntry) -> None:
     """Set up entities."""
+    stats = hass.data.setdefault(SETUP_STATS, {}).setdefault(
+        entry.entry_id, SetupStats()
+    )
+    stats.attempts += 1
+    stats.last_started_utc = dt_util.utcnow().isoformat()
     await async_preload_clientsession_helper(hass)
     runtime = build_runtime(hass, entry)
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    entry.async_on_unload(
+        entry.add_update_listener(partial(_async_update_listener, runtime))
+    )
     try:
         await async_hydrate_runtime_model_registry(entry, runtime, raise_not_ready=True)
     except ConfigEntryAuthFailed as err:
@@ -69,6 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GroqConfigEntry) -> None
         await hass.config_entries.async_forward_entry_setups(
             entry, runtime.feature_registry.enabled_platforms()
         )
+    stats.completed += 1
 
 
 def _registry_conflict() -> ConfigEntryError:
@@ -131,8 +143,18 @@ def _reserve_service_ids(
         pending.difference_update(reserved)
 
 
-async def _async_update_listener(hass: HomeAssistant, entry: GroqConfigEntry) -> None:
+async def _async_update_listener(
+    runtime: GroqRuntimeData, hass: HomeAssistant, entry: GroqConfigEntry
+) -> None:
     """Reload Groq when account options or service subentries change."""
+    if runtime.configuration_is_current():
+        # Discovery publishes labels after reserving IDs. Before then, the
+        # new title will be picked up by setup itself.
+        if getattr(entry, "runtime_data", None) is runtime:
+            from .services import async_update_service_descriptions
+
+            await async_update_service_descriptions(hass)
+        return
     async_reconcile_entry_issues(hass, entry)
     await hass.config_entries.async_reload(entry.entry_id)
 
@@ -179,4 +201,5 @@ async def async_migrate_entry(hass: HomeAssistant, entry: GroqConfigEntry) -> No
 
 async def async_remove_entry(hass: HomeAssistant, entry: GroqConfigEntry) -> None:
     """Remove persistent issues owned by a deleted account."""
+    hass.data.get(SETUP_STATS, {}).pop(entry.entry_id, None)
     async_reconcile_entry_issues(hass, entry, remove_entry=True)

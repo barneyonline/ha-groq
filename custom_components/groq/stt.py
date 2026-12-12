@@ -140,6 +140,14 @@ class GroqSTTEntity(stt.SpeechToTextEntity):
         stream: AsyncIterable[bytes],
     ) -> stt.SpeechResult:
         """Transcribe an audio stream."""
+        with self._client.usage.measure("stt"):
+            return await self._async_run_stt(metadata, stream)
+
+    async def _async_run_stt(
+        self,
+        metadata: stt.SpeechMetadata,
+        stream: AsyncIterable[bytes],
+    ) -> stt.SpeechResult:
         with io.BytesIO() as buffer, ExitStack() as stack:
             write_chunk: Callable[[bytes], object] = buffer.write
             if metadata.format == stt.AudioFormats.WAV:

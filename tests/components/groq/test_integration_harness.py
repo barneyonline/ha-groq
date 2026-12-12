@@ -40,6 +40,7 @@ from custom_components.groq.vocal_directions import (
     normalize_vocal_directions,
     vocal_directions_validation_error,
 )
+from custom_components.groq.usage import GroqUsage
 
 from .unit_helpers import unit_hass_data
 
@@ -128,6 +129,7 @@ class DummyClient:
         pass
 
     def __init__(self):
+        self.usage = GroqUsage()
         self.calls = []
 
     async def async_synthesize_speech(self, request):
@@ -825,7 +827,7 @@ async def test_tts_unknown_error_returns_none():
         "unique_id": "uid",
     }
 
-    class BrokenClient:
+    class BrokenClient(DummyClient):
         async def async_synthesize_speech(self, request):
             raise RuntimeError("boom")
 
