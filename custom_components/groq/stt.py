@@ -22,7 +22,6 @@ from .const import (
     CONF_NAME,
     CONF_PROMPT,
     CONF_PROTECT_FREE_TIER,
-    CONF_SERVICE_TYPE,
     CONF_SUBENTRY_ID,
     DEFAULT_PROTECT_FREE_TIER,
     DEFAULT_STT_MODEL,
@@ -34,26 +33,13 @@ from .const import (
 from .entity import service_device_info
 from .errors import GroqApiError
 from .runtime import async_get_runtime
+from .subentries import speech_entity_data
 from .types import GroqConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
 PARALLEL_UPDATES = 1
 MAX_STT_AUDIO_BYTES = MAX_AUDIO_UPLOAD_BYTES
-
-
-def _stt_service_data(config_entry: GroqConfigEntry) -> list[dict[str, Any]]:
-    """Return configured Speech-to-Text service subentry data."""
-    services = []
-    for subentry in (getattr(config_entry, "subentries", None) or {}).values():
-        data = dict(getattr(subentry, "data", {}))
-        if data.get(CONF_SERVICE_TYPE) != FEATURE_SPEECH_TO_TEXT:
-            continue
-        subentry_id = getattr(subentry, "subentry_id", data.get(UNIQUE_ID))
-        data[CONF_SUBENTRY_ID] = subentry_id
-        data[UNIQUE_ID] = subentry_id
-        services.append(data)
-    return services
 
 
 async def async_setup_entry(
@@ -63,7 +49,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up Groq Speech-to-Text entities."""
     runtime = await async_get_runtime(hass, config_entry)
-    for service_data in _stt_service_data(config_entry):
+    for service_data in speech_entity_data(config_entry, FEATURE_SPEECH_TO_TEXT):
         async_add_entities(
             [GroqSTTEntity(config_entry, service_data, runtime.client)],
             config_subentry_id=service_data.get(CONF_SUBENTRY_ID),

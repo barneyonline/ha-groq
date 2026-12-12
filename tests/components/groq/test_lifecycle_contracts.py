@@ -69,8 +69,7 @@ from custom_components.groq.repairs import (
 )
 from custom_components.groq.runtime import build_runtime
 from custom_components.groq.services import _ensure_model
-from custom_components.groq.stt import _stt_service_data
-from custom_components.groq.subentries import service_data_for_type
+from custom_components.groq.subentries import service_data_for_type, speech_entity_data
 from custom_components.groq.text_generation import service_unique_id
 from custom_components.groq.tts import GroqTTSEntity
 
@@ -1406,8 +1405,10 @@ async def test_stt_entity_and_action_share_historic_model_repair(hass):
             }
         ],
     )
-    (entity_service,) = _stt_service_data(entry)
+    (entity_service,) = speech_entity_data(entry, "speech_to_text")
     (action_service,) = service_data_for_type(entry, "speech_to_text")
+    assert entity_service["unique_id"] == "speech"
+    assert action_service["unique_id"] == "legacy"
     issue_id = store_legacy_model_repair(
         hass, entry, action_service["unique_id"], model
     )

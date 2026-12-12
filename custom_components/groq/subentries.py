@@ -20,6 +20,17 @@ def has_legacy_tts_config(entry: GroqConfigEntry) -> bool:
     return all(entry.data.get(key) for key in (CONF_URL, CONF_MODEL, CONF_VOICE))
 
 
+def speech_entity_data(
+    config_entry: GroqConfigEntry, service_type: str
+) -> list[dict[str, Any]]:
+    """Use physical subentry IDs for speech entities even with legacy service IDs."""
+    services = service_data_for_type(config_entry, service_type)
+    for service in services:
+        identifier = service[CONF_SUBENTRY_ID] or service.get(UNIQUE_ID)
+        service[CONF_SUBENTRY_ID] = service[UNIQUE_ID] = identifier
+    return services
+
+
 def service_data_by_type(
     entry: GroqConfigEntry,
 ) -> dict[str, tuple[dict[str, Any], ...]]:
@@ -47,4 +58,4 @@ def service_data_for_type(
     service_type: str,
 ) -> list[dict[str, Any]]:
     """Return configured subentry data for a single Groq service type."""
-    return [dict(data) for data in service_data_by_type(entry).get(service_type, ())]
+    return list(service_data_by_type(entry).get(service_type, ()))

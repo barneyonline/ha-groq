@@ -38,7 +38,6 @@ from .const import (
     CONF_PROTECT_FREE_TIER,
     CONF_RESPONSE_FORMAT,
     CONF_SAMPLE_RATE,
-    CONF_SERVICE_TYPE,
     CONF_SPEED,
     CONF_SUBENTRY_ID,
     CONF_URL,
@@ -61,7 +60,7 @@ from .repairs import (
     async_delete_ffmpeg_missing_issue,
 )
 from .runtime import async_get_runtime
-from .subentries import has_legacy_tts_config
+from .subentries import has_legacy_tts_config, speech_entity_data
 from .types import GroqConfigEntry
 from .vocal_directions import (
     normalize_vocal_directions,
@@ -319,45 +318,24 @@ def _ffmpeg_output_args(output_format: str, sample_rate: int | None) -> list[str
     return args
 
 
-def _tts_service_data(config_entry: GroqConfigEntry) -> list[dict[str, Any] | None]:
-    """Return TTS service subentry data for an entry."""
-    subentries = getattr(config_entry, "subentries", None) or {}
-    services: list[dict[str, Any] | None] = []
-    for subentry in subentries.values():
-        data = dict(getattr(subentry, "data", {}))
-        if data.get(CONF_SERVICE_TYPE) == FEATURE_TEXT_TO_SPEECH:
-            subentry_id = getattr(subentry, "subentry_id", data.get(UNIQUE_ID))
-            data[CONF_SUBENTRY_ID] = subentry_id
-            data[UNIQUE_ID] = subentry_id
-            services.append(data)
-    if services:
-        return services
-    if has_legacy_tts_config(config_entry):
-        return [None]
-    return []
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: GroqConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     runtime = await async_get_runtime(hass, config_entry)
-    service_data_list = _tts_service_data(config_entry)
-    if service_data_list:
-        await async_preload_clientsession_helper(hass)
-    entities = []
-    for service_data in service_data_list:
-        entity = GroqTTSEntity(hass, config_entry, runtime.client, service_data)
-        if service_data:
-            async_add_entities(
-                [entity],
-                config_subentry_id=service_data.get(CONF_SUBENTRY_ID),
-            )
-        else:
-            entities.append(entity)
-    if entities:
-        async_add_entities(entities)
+    services = speech_entity_data(config_entry, FEATURE_TEXT_TO_SPEECH)
+    if not services and not has_legacy_tts_config(config_entry):
+        return
+    await async_preload_clientsession_helper(hass)
+    if not services:
+        async_add_entities([GroqTTSEntity(hass, config_entry, runtime.client, None)])
+        return
+    for service in services:
+        async_add_entities(
+            [GroqTTSEntity(hass, config_entry, runtime.client, service)],
+            config_subentry_id=service[CONF_SUBENTRY_ID],
+        )
 
 
 class GroqTTSEntity(TextToSpeechEntity):

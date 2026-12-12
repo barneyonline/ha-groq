@@ -46,7 +46,6 @@ from custom_components.groq.services import _async_cache_key
 from custom_components.groq.streaming import ChatStream
 from custom_components.groq.text_generation import (
     async_request_context_window_error,
-    request_context_window_error,
 )
 
 from .test_transport_architecture import Hass, Response, Session
@@ -497,7 +496,8 @@ async def test_native_history_indexes_across_turns_and_keeps_system_order(hass):
     assert prepare() == ["replacement", "extra"]
 
 
-def test_context_budget_skips_oversized_prompt_before_encoding(monkeypatch):
+@pytest.mark.asyncio
+async def test_context_budget_skips_oversized_prompt_before_encoding(hass, monkeypatch):
     dumps = json.dumps
 
     def record(value, *args, **kwargs):
@@ -509,7 +509,7 @@ def test_context_budget_skips_oversized_prompt_before_encoding(monkeypatch):
     request = TextGenerationRequest(
         model="openai/gpt-oss-20b", prompt="é" * (4 * 1024**2)
     )
-    error = request_context_window_error(GroqModelRegistry(), request)
+    error = await async_request_context_window_error(hass, GroqModelRegistry(), request)
     assert "context window" in error
     assert "exceed that window" in error
 
@@ -521,8 +521,9 @@ def test_context_budget_skips_oversized_prompt_before_encoding(monkeypatch):
         pytest.param("\x01" * 500_000, id="control-characters"),
     ],
 )
-def test_context_budget_skips_full_encoding_of_oversized_tuple_schema(
-    monkeypatch, value
+@pytest.mark.asyncio
+async def test_context_budget_skips_full_encoding_of_oversized_tuple_schema(
+    hass, monkeypatch, value
 ):
     dumps = json.dumps
 
@@ -538,8 +539,8 @@ def test_context_budget_skips_full_encoding_of_oversized_tuple_schema(
         prompt="Return data",
         schema={"type": "object", "default": (value,)},
     )
-    assert "context window" in request_context_window_error(
-        GroqModelRegistry(), request
+    assert "context window" in await async_request_context_window_error(
+        hass, GroqModelRegistry(), request
     )
 
 
@@ -1068,7 +1069,9 @@ def test_tts_length_precheck_accepts_collapsible_whitespace():
 
 
 @pytest.mark.asyncio
-async def test_tool_iterations_reuse_serialization_and_token_estimates(monkeypatch):
+async def test_tool_iterations_reuse_serialization_and_token_estimates(
+    hass, monkeypatch
+):
     result = {"data": "é" * 2048}
     content = [
         {"role": "system", "content": "instructions"},
@@ -1104,8 +1107,8 @@ async def test_tool_iterations_reuse_serialization_and_token_estimates(monkeypat
             prompt="question", model="openai/gpt-oss-20b", messages=messages
         )
         assert (
-            request_context_window_error(
-                registry, request, string_estimates=cache.string_estimates
+            await async_request_context_window_error(
+                hass, registry, request, string_estimates=cache.string_estimates
             )
             is None
         )
