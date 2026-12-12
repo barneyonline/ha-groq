@@ -49,6 +49,7 @@ from .const import (
     enabled_features_from_entry,
     entry_value,
 )
+from .rate_limit import GroqRateLimiter
 from .types import GroqConfigEntry
 
 TO_REDACT = {
@@ -146,6 +147,9 @@ async def async_get_config_entry_diagnostics(
         "total_services": sum(service_counts.values()),
         "services": services,
     }
+    limiter = getattr(getattr(entry, "runtime_data", None), "rate_limiter", None)
+    if isinstance(limiter, GroqRateLimiter):
+        summary["rate_limits"] = limiter.diagnostics()
     if not services:
         summary["legacy_defaults"] = _default_summary(entry)
 

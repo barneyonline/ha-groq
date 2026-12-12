@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 DOMAIN = "groq"
+MAX_AUDIO_UPLOAD_BYTES = 25_000_000
 MAX_CONCURRENT_TOOL_CALLS = 8
 NESTED_TOOL_SLOT_TIMEOUT = 5
 MAX_TOOL_CALLS_PER_ROUND = 64
@@ -88,10 +89,9 @@ FEATURE_SELECT_OPTIONS = [
     for feature in SUPPORTED_FEATURES
 ]
 
-MODELS = [
-    "canopylabs/orpheus-v1-english",
-    "canopylabs/orpheus-arabic-saudi",
-]
+ORPHEUS_ENGLISH_MODEL = "canopylabs/orpheus-v1-english"
+ORPHEUS_ARABIC_MODEL = "canopylabs/orpheus-arabic-saudi"
+MODELS = [ORPHEUS_ENGLISH_MODEL, ORPHEUS_ARABIC_MODEL]
 VOICES = [
     "autumn",
     "diana",
@@ -123,8 +123,8 @@ ARABIC_ORPHEUS_VOICES = [
     "aisha",
 ]
 TTS_VOICES_BY_MODEL = {
-    "canopylabs/orpheus-v1-english": ENGLISH_ORPHEUS_VOICES,
-    "canopylabs/orpheus-arabic-saudi": ARABIC_ORPHEUS_VOICES,
+    ORPHEUS_ENGLISH_MODEL: ENGLISH_ORPHEUS_VOICES,
+    ORPHEUS_ARABIC_MODEL: ARABIC_ORPHEUS_VOICES,
 }
 DEFAULT_MODEL = MODELS[0]
 DEFAULT_VOICE = VOICES[0]
@@ -139,50 +139,61 @@ DEFAULT_TTS_SPEED = 1.0
 DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_TTS_URL = f"{DEFAULT_BASE_URL}/audio/speech"
 
+QWEN_VISION_MODEL = "qwen/qwen3.8-27b"
+MUSE_VISION_MODEL = "meta-models/muse-spark-open"
+VISION_MODELS = [QWEN_VISION_MODEL]
+DEFAULT_VISION_MODEL = QWEN_VISION_MODEL
+
+# Suggest public models offline. Enterprise models remain available on discovery.
 TEXT_MODELS = [
     "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
     "openai/gpt-oss-safeguard-20b",
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "llama-3.1-8b-instant",
-    "llama-3.3-70b-versatile",
-    "qwen/qwen3-32b",
-    "groq/compound",
-    "groq/compound-mini",
+    QWEN_VISION_MODEL,
 ]
-DEFAULT_TEXT_MODEL = "openai/gpt-oss-20b"
+DEFAULT_TEXT_MODEL = TEXT_MODELS[0]
 DEFAULT_TEXT_TEMPERATURE = 0.2
 
-REASONING_MODELS = {
-    "openai/gpt-oss-20b",
-    "openai/gpt-oss-120b",
-    "openai/gpt-oss-safeguard-20b",
-    "qwen/qwen3-32b",
-}
+REASONING_MODELS = {*TEXT_MODELS, MUSE_VISION_MODEL, "qwen/qwen3-32b"}
 PROMPT_CACHING_MODELS = {
     "openai/gpt-oss-20b",
     "openai/gpt-oss-120b",
     "openai/gpt-oss-safeguard-20b",
 }
+STRICT_STRUCTURED_OUTPUTS_MODELS = frozenset(
+    {
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+        QWEN_VISION_MODEL,
+        MUSE_VISION_MODEL,
+    }
+)
 STRUCTURED_OUTPUTS_MODELS = {
-    "openai/gpt-oss-20b",
-    "openai/gpt-oss-120b",
+    *STRICT_STRUCTURED_OUTPUTS_MODELS,
     "openai/gpt-oss-safeguard-20b",
     "meta-llama/llama-4-scout-17b-16e-instruct",
+    "qwen/qwen3.6-27b",
 }
-COMPOUND_MODELS = {
-    "groq/compound",
-    "groq/compound-mini",
-}
-COMPOUND_BUILTIN_TOOL_OPTIONS = [
-    {"value": "web_search", "label": "Web search"},
-    {"value": "visit_website", "label": "Visit website"},
-    {"value": "browser_automation", "label": "Browser automation"},
-    {"value": "code_interpreter", "label": "Code execution"},
-    {"value": "wolfram_alpha", "label": "Wolfram Alpha"},
-]
-COMPOUND_BUILTIN_TOOLS = tuple(
-    option["value"] for option in COMPOUND_BUILTIN_TOOL_OPTIONS
+COMPOUND_MODELS = frozenset({"groq/compound", "groq/compound-mini"})
+# Except for Compound these IDs may still be active on enterprise contracts.
+RETIRED_MODELS = frozenset(
+    {
+        *COMPOUND_MODELS,
+        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "meta-llama/llama-4-maverick-17b-128e-instruct",
+        "llama-3.1-8b-instant",
+        "llama-3.3-70b-versatile",
+        "qwen/qwen3-32b",
+        "qwen/qwen3.6-27b",
+    }
+)
+# Legacy service data can still contain an explicit tool allow-list.
+COMPOUND_BUILTIN_TOOLS = (
+    "web_search",
+    "visit_website",
+    "browser_automation",
+    "code_interpreter",
+    "wolfram_alpha",
 )
 COMPOUND_BUILTIN_TOOLS_REQUIRING_LATEST = (
     "visit_website",
@@ -196,6 +207,7 @@ REASONING_EFFORT_OPTIONS = [
     {"value": "low", "label": "Low"},
     {"value": "medium", "label": "Medium"},
     {"value": "high", "label": "High"},
+    {"value": "xhigh", "label": "Extra high"},
 ]
 REASONING_FORMAT_OPTIONS = [
     {"value": "", "label": "Model default"},
@@ -291,13 +303,6 @@ DEFAULT_STT_LANGUAGE = "en-US"
 # characters per token is an estimate; only Groq can count the tokens exactly.
 MAX_STT_PROMPT_LENGTH = 896
 
-VISION_MODELS = [
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "qwen/qwen3.6-27b",
-    "meta-llama/llama-4-maverick-17b-128e-instruct",
-]
-DEFAULT_VISION_MODEL = VISION_MODELS[0]
-
 VOCAL_DIRECTION_NONE = "__none__"
 VOCAL_DIRECTION_OPTIONS = [
     {"value": VOCAL_DIRECTION_NONE, "label": "None"},
@@ -323,13 +328,13 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 
 GROQ_FREE_TIER_LIMITS = {
-    "canopylabs/orpheus-v1-english": {
+    ORPHEUS_ENGLISH_MODEL: {
         "requests_per_minute": 10,
         "requests_per_day": 100,
         "tokens_per_minute": 1200,
         "tokens_per_day": 3600,
     },
-    "canopylabs/orpheus-arabic-saudi": {
+    ORPHEUS_ARABIC_MODEL: {
         "requests_per_minute": 10,
         "requests_per_day": 100,
         "tokens_per_minute": 1200,

@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Marques de temps",
                     "description": "Tria marques de temps per paraula, per segment o per a tots dos. Cal utilitzar el JSON detallat."
+                },
+                "long_recording": {
+                    "name": "Enregistrament llarg",
+                    "description": "Utilitza ffmpeg en local per a enregistraments de fins a 64 MiB i 30 minuts. Pujar fragments que se solapen pot augmentar el consum de Groq. Cal JSON sense marques de temps."
                 }
             }
         }

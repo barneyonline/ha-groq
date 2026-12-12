@@ -877,7 +877,7 @@ class DummyClient:
                 "protect_free_tier": request.protect_free_tier,
             }
         )
-        return PCM_WAV_BYTES
+        return b"OggS" if request.response_format == "ogg" else PCM_WAV_BYTES
 
 
 class DummyBatchGuardClient(DummyClient):
@@ -936,7 +936,7 @@ async def test_tts_returns_native_format_without_ffmpeg():
     )
 
     assert ext == "ogg"
-    assert payload == PCM_WAV_BYTES
+    assert payload == b"OggS"
     assert client.calls == [
         {
             "text": "Hello",

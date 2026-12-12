@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "時間戳記",
                     "description": "可選擇逐詞時間戳記、分段時間戳記或兩者。需要使用詳細 JSON 格式。"
+                },
+                "long_recording": {
+                    "name": "長錄音",
+                    "description": "使用本機 ffmpeg 處理大小不超過 64 MiB、長度不超過 30 分鐘的錄音。分段上傳時部分音訊會重複，可能增加 Groq 用量。需使用不含時間戳記的 JSON 格式。"
                 }
             }
         }

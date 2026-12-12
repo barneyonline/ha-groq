@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "タイムスタンプ",
                     "description": "単語単位、区間単位、または両方を選択します。詳細 JSON が必要です。"
+                },
+                "long_recording": {
+                    "name": "長時間の録音",
+                    "description": "最大 64 MiB、最長 30 分の録音をローカルの ffmpeg で処理します。音声の一部を重複してアップロードするため、Groq の使用量が増える場合があります。タイムスタンプなしの JSON が必要です。"
                 }
             }
         }

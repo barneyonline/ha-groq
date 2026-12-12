@@ -51,8 +51,11 @@ Provided response actions:
 Camera inputs honor the invoking Home Assistant user's entity read permissions.
 Media-source and direct local-path inputs are restricted to administrators because
 they are resolved with Home Assistant process privileges. Assist and AI Task
-requests accept up to four image attachments with a combined 20 MiB limit across
-the current input and retained history. Current images take priority, followed
+requests share one image budget across current input and retained history.
+Qwen 3.8 accepts three images, Muse Spark Open accepts five and other models
+default to four. Each attachment can be up to 10 MiB. The integration checks
+the 20 MB request limit after encoding, including text and history. Base64
+expansion leaves less than 15 MB for source images. Current images take priority, followed
 by the most recent history. A historical message keeps its text when its images
 would exceed the remaining budget. The integration checks the attachment count
 first and validates file metadata before reading image data.
@@ -89,6 +92,8 @@ This integration does not use Home Assistant application credentials or OAuth. G
 
 ## Configuration
 
+You can add more than one Groq account. The integration prevents adding the same API key twice.
+
 Initial account setup asks for:
 
 - Name: friendly name for this Groq account in Home Assistant.
@@ -98,10 +103,10 @@ After adding an account, open the Groq integration page and add one or more serv
 
 - Text Generation: name, model, system prompt, temperature, free-tier protection, and optional additional request options.
 - Speech-to-Text: name, model, language hint, optional vocabulary and context, and free-tier protection.
-- Text-to-Speech: name, model, voice, output format, optional sample rate, optional speed, optional vocal directions, optional audio normalization, optional Long TTS, and free-tier protection.
+- Text-to-Speech: name, model, voice, output format, optional sample rate, optional speed, optional English vocal directions, optional audio normalization, optional Long TTS, and free-tier protection.
 - Image Recognition: name, model, system prompt, and free-tier protection.
 
-Additional Text Generation options include max completion tokens, top P, stop sequences, seed, service tier, streaming, reasoning options, local response caching, Compound built-in tool allow-lists, structured output schema, strict schema mode, and additional Groq request body options.
+Additional Text Generation options include max completion tokens, top P, stop sequences, seed, service tier, streaming, reasoning options, local response caching, structured output schema, strict schema mode, and additional Groq request body options.
 
 Schema Name, Schema and Strict appear while Structured Outputs is enabled for a compatible model. Disabling Structured Outputs preserves the saved schema, name and strictness for reuse. Switching to a model without Structured Outputs support clears those settings.
 
@@ -113,9 +118,89 @@ Local response caching is opt-in per configured service. Disabling it for one se
 
 Explicit action arguments override service defaults; omitted structured-output fields inherit the configured schema name and strictness. Structured results are validated locally before being returned or cached, including JSON fallback for models without native schema output.
 
-Compound built-in tools are opt-in. For `groq/compound` and `groq/compound-mini`, the integration sends an explicit empty built-in tool allow-list unless you enable tools such as web search, visit website, browser automation, code execution, or Wolfram Alpha in the service's additional options. Enabling these tools allows Groq to run server-side tools and inspect external content for the request.
+### Choosing a replacement model
 
-You can add more than one Groq account. The integration prevents adding the same API key twice.
+Groq retired Compound and Compound Mini. For a text service, try GPT-OSS 20B
+or 120B and enable browser search separately if you need it. Review any
+advanced request options saved for Compound before using another model.
+For image recognition or an Assist agent with photos, select Qwen 3.8 27B
+(`qwen/qwen3.8-27b`, preview) when available. Each image uses 2,048 input
+tokens on this model. To use Home Assistant tools with images, select the
+appropriate tool set in the Text Generation service and expose only the
+entities you want Assist to control.
+
+After successful model discovery at setup or a `groq.list_models` refresh,
+check **Settings → System → Repairs** for services using retired models.
+Existing selections remain unchanged, including legacy models still available
+to enterprise accounts. Reconfigure the affected service and review any
+model overrides in your automations. See [Groq's model lifecycle](https://console.groq.com/docs/deprecations).
+
+### Structured camera analysis
+
+These examples use Qwen 3.8 preview. They have been tested with simulated
+Groq responses. Confirm the results with your account before relying on
+this combination in automations.
+
+For a Text Generation service with an AI Task entity, use the
+[Home Assistant Generate data action](https://www.home-assistant.io/integrations/ai_task/).
+Choose your entity and camera. The action returns the fields in `delivery.data`.
+
+```yaml
+action: ai_task.generate_data
+data:
+  entity_id: ai_task.groq
+  task_name: delivery
+  instructions: Check for delivery parcels and count them.
+  attachments:
+    - media_content_id: media-source://camera/camera.front_door
+      media_content_type: image/jpeg
+  structure:
+    present:
+      required: true
+      selector:
+        boolean:
+    parcel_count:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+response_variable: delivery
+```
+
+With an Image Recognition service configured for Qwen 3.8, replace the service
+and camera IDs below. The condition uses the validated parcel count.
+
+```yaml
+sequence:
+  - action: groq.analyze_image
+    data:
+      service_id: YOUR_IMAGE_SERVICE_ID
+      camera_entity_id: camera.front_door
+      prompt: Count visible delivery parcels at the door.
+      schema_name: delivery
+      strict: true
+      schema:
+        type: object
+        properties:
+          parcel_count:
+            type: integer
+        required: [parcel_count]
+        additionalProperties: false
+    response_variable: delivery
+  - condition: template
+    value_template: "{{ delivery.data.parcel_count > 0 }}"
+  - action: persistent_notification.create
+    data:
+      message: "Possible delivery of {{ delivery.data.parcel_count }} parcels."
+```
+
+Without a schema, the action continues to return text. Strict schemas require
+every property to be required and every object to set `additionalProperties`
+to false. Use best-effort mode for optional properties or Safeguard text
+requests. The integration validates the result locally in either mode.
+Validation checks the response structure. A camera interpretation can still be wrong.
 
 ### Home Assistant tools in Assist
 
@@ -157,6 +242,26 @@ it for that call, and an empty `prompt` sends none. `groq.translate_audio` ignor
 the saved text because Groq expects translation prompts in English; pass an English
 `prompt` in the action instead.
 
+### Long recordings
+
+For a local file up to 64 MiB and 30 minutes, use the following action.
+Home Assistant needs local ffmpeg. It decodes audio locally before sending
+overlapping ten-minute WAV chunks to Groq in order. Overlap can increase
+cost, and the merged transcript may repeat or omit words at boundaries.
+Use the default JSON format without timestamps. This option applies only
+to transcription of recordings.
+
+```yaml
+action: groq.transcribe_audio
+data:
+  service_id: YOUR_STT_SERVICE_ID
+  audio_path: /config/www/recording.m4a
+  long_recording: true
+response_variable: transcript
+```
+
+### Timestamps and translation
+
 Existing `groq.transcribe_audio` calls keep their text response. Select
 `response_format: verbose_json` to also return the provider's detected language,
 duration, segments, and words when supplied. `timestamp_granularities` accepts
@@ -181,7 +286,7 @@ response_variable: transcript
 protection but defaults to `whisper-large-v3`, even when that service normally uses
 Turbo. Translation produces English text only; it does not accept a language
 selector or timestamp options. Both audio actions retain the existing administrator
-and allowed-path restrictions and 25 MiB local upload ceiling.
+and allowed-path restrictions. The default upload ceiling is 25 MB including any WAV header.
 
 ```yaml
 action: groq.translate_audio
@@ -225,7 +330,7 @@ Cancelled, malformed, and incomplete tool streams do not execute pending calls.
 The last round is reserved for an answer. Provider-side browser search remains
 available on that round when enabled.
 
-For GPT-OSS 20B, 120B, and Safeguard 20B, enable **Browser search** in a Text
+For GPT-OSS 20B and 120B, enable **Browser search** in a Text
 Generation service's additional options. It is off by default. `groq.generate_text`
 also accepts a `browser_search` boolean to override the service default. Browser
 search can coexist with exposed HA tools on compatible models, but cannot be used
@@ -235,9 +340,15 @@ cache. Groq may charge for server-side tools and browsing can increase latency.
 Text action responses include `citations`, a list of `{url, title}` source objects
 when Groq supplies annotations or search results. The same sources are retained
 in Assist conversation trace metadata, including streamed responses. Source URLs
-are not added to spoken replies. Existing Compound web search remains available;
-its `search_settings` domain filters can still be supplied through additional
-request body options.
+are not added to spoken replies.
+
+## Rate-limit diagnostics
+
+Download account diagnostics to inspect `summary.rate_limits`. The latest
+reported quota headers may come from different services over time. HTTP 429
+counts since setup distinguish input and output tokens per minute when Groq
+identifies the limit. Other rejections are grouped under `other`. A combined
+token allowance does not establish separate input and output quotas.
 
 ## Known Limitations
 
@@ -245,7 +356,7 @@ request body options.
 - Groq can change model availability, limits, and request option support outside this integration.
 - Some additional options work only on models that support them. The setup flow validates known model capabilities where possible.
 - TTS input is limited by Groq Orpheus model limits. Enable the Long TTS option to split longer announcements and stitch them with `ffmpeg`; this uses more CPU and more Groq request quota. Processed audio output is limited to 64 MiB. Concurrent Long TTS announcements share a 250 MiB temporary file budget per Groq entry. Up to 32 distinct requests can wait for a speech worker. Identical requests share one queue slot. Requests that exceed either limit fail locally. Without Long TTS, overly long requests are blocked locally.
-- Groq speech can generate WAV, MP3, FLAC, OGG, or MULAW audio. The integration sends the selected format directly to Groq for single-part announcements without audio processing. When audio normalization or Long TTS is enabled, the integration asks Groq for WAV chunks and uses `ffmpeg` to normalize, stitch, or convert the final playback output.
+- Each Orpheus service advertises its configured language in Assist. Saudi Arabic voices ignore vocal directions. The available format settings are WAV, MP3, FLAC, OGG and MULAW. Groq’s Orpheus guide only guarantees WAV. The integration requests the selected format for single-part announcements. If the response has a recognizable header for a different format or the WAV sample rate differs from the one requested, local ffmpeg converts that response without another Groq request. When audio normalization or Long TTS is enabled, the integration asks Groq for WAV chunks and uses `ffmpeg` to normalize, stitch, or convert the final playback output.
 - TTS sample rate and speed are optional. Leave sample rate unset to use Groq's model default or the integration's playback profile; use speed `1.0` for normal playback.
 - Long TTS, audio normalization, and playback conversion need `ffmpeg` and use extra CPU.
 - This integration does not discover devices. It supports Groq cloud accounts and user-created Groq service entries.

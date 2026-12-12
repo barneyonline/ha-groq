@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Vremenske oznake",
                     "description": "Odaberite vremenske oznake za riječi, segmente ili oboje. Potreban je prošireni JSON."
+                },
+                "long_recording": {
+                    "name": "Duga snimka",
+                    "description": "Upotrijebite lokalni ffmpeg za snimke veličine do 64 MiB i trajanja do 30 minuta. Prijenos dijelova koji se preklapaju može povećati potrošnju na servisu Groq. Potreban je JSON bez vremenskih oznaka."
                 }
             }
         }

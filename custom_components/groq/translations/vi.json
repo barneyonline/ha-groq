@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Dấu thời gian",
                     "description": "Chọn dấu thời gian cho từng từ, từng đoạn hoặc cả hai. Cần dùng định dạng JSON chi tiết."
+                },
+                "long_recording": {
+                    "name": "Bản ghi âm dài",
+                    "description": "Dùng ffmpeg cục bộ cho bản ghi âm có dung lượng tối đa 64 MiB và thời lượng tối đa 30 phút. Việc tải lên các đoạn chồng lấn có thể làm tăng mức sử dụng Groq. Yêu cầu JSON không có dấu thời gian."
                 }
             }
         }

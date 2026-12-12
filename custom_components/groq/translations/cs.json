@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Vyberte úroveň uvažování podporovanou modelem nebo odeberte reasoning_effort z pokročilých možností požadavku."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Formát odůvodnění",
                         "include_reasoning": "Uveďte zdůvodnění",
                         "prompt_caching": "Místní mezipaměť odpovědí",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Používejte strukturované výstupy",
                         "schema_name": "Název schématu",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Jak podporované modely uvažování vystavují obsah uvažování.",
                         "include_reasoning": "Vyžaduje obsah odůvodnění u podporovaných modelů, pokud není nastaven žádný formát odůvodnění.",
                         "prompt_caching": "Mezipaměti odpovídající odpovědím služby Home Assistant lokálně pro podporované modely.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Vyžaduje JSON, které se řídí nakonfigurovaným schématem, když je tato služba použita pro generování dat.",
                         "schema_name": "Krátký identifikátor odeslaný do Groq se schématem.",
                         "schema": "Objekt JSON Schema odeslán jako response_format.json_schema.schema.",
                         "strict": "Používá omezené dekódování Groq, když vybraný model podporuje přísně strukturované výstupy.",
-                        "request_body_options": "Objekt JSON sloučen do těla žádosti o dokončení chatu. Toto pole použijte pro každou možnost vytvoření těla chatu Groq, která není zobrazena jako vyhrazené pole, včetně citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "Objekt JSON sloučen do těla žádosti o dokončení chatu. Toto pole použijte pro každou možnost vytvoření těla chatu Groq, která není zobrazena jako vyhrazené pole, včetně citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "Konfigurace servisního modelu Groq je neplatná",
             "description": "Služba Groq {service_name} je nakonfigurována pro použití modelu {model}, ale není známo, že by tento model podporoval {feature}. Vyberte model, který podporuje tento typ služby."
+        },
+        "model_terms": {
+            "title": "Zkontrolujte podmínky modelu Groq",
+            "description": "V konzoli Groq si přečtěte podmínky pro {model}. Pokud s nimi souhlasíte, přijměte je, nebo pro tuto službu vyberte jiný model."
+        },
+        "model_permissions": {
+            "title": "Přístup k modelu Groq je omezený",
+            "description": "Ověřte, zda vaše organizace i projekt v Groq povolují použití modelu {model}, nebo pro tuto službu vyberte jiný model."
+        },
+        "model_retired": {
+            "title": "Vyberte náhradní model Groq",
+            "description": "Groq už pro tento účet nenabízí model {model}. Znovu nastavte dotčenou službu. Pro obrázky vyzkoušejte Qwen 3.8 a pro text GPT-OSS. Pokud jste používali Compound, zkontrolujte zvlášť nastavení vyhledávání na webu."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Vyberte zvukový soubor nebo místní zvukovou cestu"
         },
         "audio_too_large": {
-            "message": "Vybraný zvuk je příliš velký; maximální velikost je {limit_mb} MB"
+            "message": "Vybraný zvuk je příliš velký; maximální velikost je {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "Výstup podle schématu JSON nelze kombinovat se streamováním ani s nástroji."
+        },
+        "strict_unsupported": {
+            "message": "Vypněte přísný režim nebo vyberte kompatibilní model."
+        },
+        "strict_schema_invalid": {
+            "message": "U každého objektu nastavte additionalProperties na false a uveďte všechny vlastnosti v seznamu required."
+        },
+        "image_request_too_large": {
+            "message": "Požadavek s obrázky smí mít nejvýše 20 MB včetně dat v base64, pokynů a historie. Použijte menší obrázky."
+        },
+        "long_recording_format": {
+            "message": "Dlouhé nahrávky vyžadují JSON bez časových značek."
+        },
+        "audio_busy": {
+            "message": "Zpracování zvuku je vytížené. Zkuste to po dokončení jiné úlohy."
+        },
+        "schema_required": {
+            "message": "Zadejte schéma nebo odeberte strict a schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Dlouhé nahrávky mohou trvat nejvýše 30 minut."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Vyberte úroveň uvažování podporovanou modelem nebo odeberte reasoning_effort z pokročilých možností požadavku."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "Schéma JSON",
+                    "description": "Volitelné schéma JSON pro strukturovaný výstup u podporovaných modelů."
+                },
+                "schema_name": {
+                    "name": "Název schématu",
+                    "description": "Název odesílaný se schématem do Groq. Použijte písmena, číslice, podtržítka nebo spojovníky."
+                },
+                "strict": {
+                    "name": "Přísný režim",
+                    "description": "Vynutí dodržení schématu, pokud model podporuje přísný režim."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Časové značky",
                     "description": "Vyberte časové značky pro slova, úseky nebo obojí. Vyžaduje podrobný JSON."
+                },
+                "long_recording": {
+                    "name": "Dlouhá nahrávka",
+                    "description": "Použijte místní ffmpeg pro nahrávky o velikosti do 64 MiB a délce do 30 minut. Odesílání překrývajících se úseků může zvýšit spotřebu služby Groq. Je vyžadován JSON bez časových značek."
                 }
             }
         },

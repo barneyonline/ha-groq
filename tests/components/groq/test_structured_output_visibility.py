@@ -8,7 +8,7 @@ import probatio
 from homeassistant import data_entry_flow
 
 from custom_components.groq import config_flow, flow_schemas
-from custom_components.groq.model_registry import GroqModelRegistry
+from custom_components.groq.model_registry import GroqModelRegistry, model_from_api
 
 from .test_integration_harness import _patch_flow_common
 
@@ -180,6 +180,9 @@ async def test_model_change_clears_hidden_schema(monkeypatch):
         flow,
         "_existing_service_data",
         lambda: {"model": MODEL, "structured_outputs": False, **deepcopy(SAVED)},
+    )
+    flow._model_registry_cache[""] = GroqModelRegistry(
+        [model_from_api({"id": "llama-3.1-8b-instant"})], include_built_ins=False
     )
     result = await flow.async_step_text_generation(
         {"model": "llama-3.1-8b-instant", "advanced_options": True}

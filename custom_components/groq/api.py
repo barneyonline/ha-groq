@@ -14,7 +14,7 @@ from collections import OrderedDict, deque
 from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import aclosing, suppress
 from contextvars import copy_context
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from secrets import token_bytes
@@ -26,6 +26,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
 from .async_utils import RequestFlight, async_await_owned
+from .attachments import MAX_IMAGE_REQUEST_BYTES, image_count
 from .audio_files import AudioResourceBudget
 from .citations import extract_citations
 from .compound_tools import (
@@ -38,17 +39,23 @@ from .const import (
     MAX_TOOL_CALLS_PER_ROUND,
     stt_language_hint,
 )
-from .errors import GroqApiError, GroqResponseError, safe_error_payload
+from .errors import (
+    GroqApiError,
+    GroqResponseError,
+    safe_error_payload,
+    translated_error,
+    translated_service_error,
+)
 from .json_utils import (
     JSON_EXECUTOR_THRESHOLD,
     estimated_json_size_exceeds,
     minimum_json_size_exceeds,
 )
-from .model_registry import GroqModel, model_from_api
+from .model_registry import GroqModel, model_from_api, supports_reasoning_effort
 from .rate_limit import GroqRateLimiter
 from .repairs import async_create_model_access_issue, async_delete_model_access_issue
 from .streaming import ChatStream
-from .structured import validate_json_schema_data
+from .structured import validate_json_schema_data, validate_structured_options
 from .tool_admission import ToolCallSlots
 from .usage import GroqUsage
 
@@ -79,9 +86,7 @@ GROQ_MODEL_VERSION_HEADER = "Groq-Model-Version"
 GROQ_LATEST_MODEL_VERSION = "latest"
 RATE_LIMIT_WINDOW_SECONDS = 60
 RATE_LIMIT_DAY_SECONDS = 24 * 60 * 60
-BROWSER_SEARCH_MODELS = frozenset(
-    {"openai/gpt-oss-20b", "openai/gpt-oss-120b", "openai/gpt-oss-safeguard-20b"}
-)
+BROWSER_SEARCH_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
 RESERVED_CHAT_BODY_OPTIONS = frozenset(
     {"messages", "model", "stream", "tool_choice", "tools"}
 )
@@ -353,6 +358,15 @@ def build_text_generation_payload(request: TextGenerationRequest) -> dict[str, A
                 if value is not None and key not in RESERVED_CHAT_BODY_OPTIONS
             }
         )
+    # Validate the effective effort after inherited settings and body overrides.
+    if not supports_reasoning_effort(request.model, payload.get("reasoning_effort")):
+        raise translated_service_error(
+            "Choose a reasoning effort supported by the selected model or remove "
+            "reasoning_effort from advanced request options.",
+            "invalid_reasoning_effort",
+        )
+    if payload.get("reasoning_effort") == "":
+        del payload["reasoning_effort"]
     if request.compound_builtin_tools is not None:
         compound_custom = payload.get("compound_custom")
         if isinstance(compound_custom, dict):
@@ -407,10 +421,9 @@ def build_structured_generation_payload(
     return payload
 
 
-def build_vision_payload(request: VisionRequest) -> dict[str, Any]:
-    """Build an OpenAI-compatible multimodal chat completion payload."""
-    payload = build_text_generation_payload(request)
-    payload["messages"] = [
+def vision_messages(request: VisionRequest) -> list[dict[str, Any]]:
+    """Share image and prompt content across text and structured vision requests."""
+    return [
         {
             "role": "user",
             "content": [
@@ -419,6 +432,12 @@ def build_vision_payload(request: VisionRequest) -> dict[str, Any]:
             ],
         }
     ]
+
+
+def build_vision_payload(request: VisionRequest) -> dict[str, Any]:
+    """Build an OpenAI-compatible multimodal chat completion payload."""
+    payload = build_text_generation_payload(request)
+    payload["messages"] = vision_messages(request)
     if request.system_prompt:
         payload["messages"].insert(
             0,
@@ -777,13 +796,18 @@ class GroqApiClient:
         pending = deque(
             index
             for index, model in enumerate(models)
-            if model.context_window is None
-            or model.max_completion_tokens is None
-            or (
-                raw_models is not None
-                and (
-                    "context_window" not in raw_models[index]
-                    or "max_completion_tokens" not in raw_models[index]
+            # A sparse detail response defaults to active. Never let it undo
+            # an explicit account-level exclusion from the catalogue.
+            if model.active
+            and (
+                model.context_window is None
+                or model.max_completion_tokens is None
+                or (
+                    raw_models is not None
+                    and (
+                        "context_window" not in raw_models[index]
+                        or "max_completion_tokens" not in raw_models[index]
+                    )
                 )
             )
         )
@@ -808,7 +832,21 @@ class GroqApiClient:
                     )
                     continue
                 if detail.model_id == model_id:
-                    hydrated[index] = detail
+                    listed = models[index]
+                    # A detail response can contain just the missing limits.
+                    # Preserve account-specific evidence from the catalogue.
+                    raw = raw_models[index] if raw_models is not None else {}
+                    hydrated[index] = replace(
+                        detail,
+                        capabilities=listed.capabilities | detail.capabilities,
+                        owned_by=detail.owned_by or listed.owned_by,
+                        context_window=raw.get("context_window")
+                        or detail.context_window
+                        or listed.context_window,
+                        max_completion_tokens=raw.get("max_completion_tokens")
+                        or detail.max_completion_tokens
+                        or listed.max_completion_tokens,
+                    )
 
         tasks = [
             asyncio.create_task(hydrate())
@@ -1529,9 +1567,10 @@ class GroqApiClient:
         guard_key: str | None,
     ) -> dict[str, Any]:
         """Serialize large request bodies off the loop using the session's encoder."""
-        if not isinstance(
-            session, aiohttp.ClientSession
-        ) or not estimated_json_size_exceeds(payload, JSON_EXECUTOR_THRESHOLD):
+        if not estimated_json_size_exceeds(payload, JSON_EXECUTOR_THRESHOLD) or (
+            not isinstance(session, aiohttp.ClientSession) and not image_count(payload)
+        ):
+            validate_structured_options(payload)
             return {"json": payload}
 
         # aiohttp gives the byte serializer precedence over the string serializer.
@@ -1540,13 +1579,20 @@ class GroqApiClient:
         )
 
         def encode() -> bytes:
+            validate_structured_options(payload)
             if encode_bytes is not None:
                 return encode_bytes(payload)
-            return session.json_serialize(payload).encode("utf-8")
+            serialize: Callable[[Any], str] = getattr(
+                session, "json_serialize", json.dumps
+            )
+            return serialize(payload).encode("utf-8")
 
         body = await self._hass.async_add_executor_job(copy_context().run, encode)
         self.ensure_open()
         self._rate_limiter.raise_if_blocked(guard_key)
+        if len(body) > MAX_IMAGE_REQUEST_BYTES and image_count(payload):
+            message = "Groq image requests must fit in 20 MB including base64, prompts, and history. Use smaller images or start a new conversation."
+            raise translated_error(message, "image_request_too_large")
         return {"data": body}
 
     async def _async_raise_http_error(
@@ -1565,6 +1611,8 @@ class GroqApiClient:
             await async_decode_json_body(self._hass, self._try_decode_json, body) or {}
         )
         if status == 429:
+            if not self._closed:
+                self._rate_limiter.record_rejection(payload)
             GroqRateLimiter.raise_for_headers(
                 headers, payload if isinstance(payload, dict) else None
             )
@@ -1640,7 +1688,10 @@ class GroqApiClient:
             service_id,
             entry_id=self._entry_id,
             subentry_id=subentry_id,
-            reason="permissions" if status == 403 else None,
+            reason=_MODEL_ERROR_REASONS.get(
+                safe_error_payload(payload).get("error", {}).get("code", ""),
+                "permissions" if status == 403 else None,
+            ),
         )
 
     def _headers(
@@ -1937,16 +1988,22 @@ class GroqApiClient:
         )
 
 
+_MODEL_ERROR_REASONS: dict[str, str] = {
+    "model_permission_blocked_org": "permissions",
+    "model_permission_blocked_project": "permissions",
+    "model_terms_required": "terms",
+    "model_decommissioned": "retired",
+    "model_not_found": "missing",
+}
+
+
 def _payload_mentions_model_access(payload: dict[str, Any] | list[Any]) -> bool:
     """Return whether an API error looks like an unavailable model problem."""
     if not isinstance(payload, dict):
         return False
     error = payload.get("error")
     if isinstance(error, dict):
-        if error.get("code") in (
-            "model_permission_blocked_org",
-            "model_permission_blocked_project",
-        ):
+        if isinstance(code := error.get("code"), str) and code in _MODEL_ERROR_REASONS:
             return True
         message = str(error.get("message", ""))
         error_type = str(error.get("type", ""))

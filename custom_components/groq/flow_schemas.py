@@ -12,7 +12,6 @@ from homeassistant.helpers.selector import Selector, selector
 from .api import BROWSER_SEARCH_MODELS
 from .compound_tools import compound_builtin_tools_are_valid
 from .const import (
-    COMPOUND_BUILTIN_TOOL_OPTIONS,
     CONF_ADVANCED_OPTIONS,
     CONF_API_KEY,
     CONF_COMPOUND_BUILTIN_TOOLS,
@@ -77,9 +76,14 @@ from .const import (
     voice_options_for_model,
 )
 from .feature_registry import GroqFeature
-from .model_registry import GroqCapability, GroqModelRegistry
+from .model_registry import (
+    GroqCapability,
+    GroqModelRegistry,
+    supports_reasoning_effort,
+    supports_strict_outputs,
+)
 from .text_generation import request_body_options_validation_error
-from .vocal_directions import normalize_vocal_directions
+from .vocal_directions import normalize_vocal_directions, supports_vocal_directions
 
 
 def _model_default(
@@ -235,6 +239,33 @@ def _response_format_requests_structured_outputs(value: Any) -> bool:
     return value in {"json_object", "json_schema"}
 
 
+def saved_model_capabilities(data: dict[str, Any]) -> set[GroqCapability]:
+    """Retain capabilities evidenced by saved settings in this flow only."""
+    capabilities: set[GroqCapability] = set()
+    options = data.get(CONF_REQUEST_BODY_OPTIONS)
+    body = options if isinstance(options, dict) else {}
+    if data.get(CONF_LLM_HASS_API):
+        capabilities.add(GroqCapability.TOOL_CALLING)
+    if CONF_PROMPT_CACHING in data:
+        capabilities.add(GroqCapability.PROMPT_CACHING)
+    if any(
+        key in data or key in body
+        for key in (
+            CONF_REASONING_EFFORT,
+            CONF_REASONING_FORMAT,
+            CONF_INCLUDE_REASONING,
+        )
+    ):
+        capabilities.add(GroqCapability.REASONING)
+    if (
+        CONF_STRUCTURED_OUTPUTS in data
+        or CONF_SCHEMA in data
+        or _response_format_requests_structured_outputs(body.get(CONF_RESPONSE_FORMAT))
+    ):
+        capabilities.add(GroqCapability.STRUCTURED_OUTPUTS)
+    return capabilities
+
+
 def sanitize_text_generation_service_data(
     user_input: dict[str, Any],
     model_registry: GroqModelRegistry | None = None,
@@ -257,6 +288,14 @@ def sanitize_text_generation_service_data(
         if isinstance(request_body_options, dict):
             for key in ("reasoning_effort", "reasoning_format", "include_reasoning"):
                 request_body_options.pop(key, None)
+    else:
+        efforts = [option["value"] for option in _reasoning_effort_options(model)]
+        for source in (data, request_body_options):
+            if (
+                isinstance(source, dict)
+                and source.get(CONF_REASONING_EFFORT) not in efforts
+            ):
+                source.pop(CONF_REASONING_EFFORT, None)
 
     if not _supports_model_option(model_registry, model, GroqFeature.PROMPT_CACHING):
         data.pop(CONF_PROMPT_CACHING, None)
@@ -287,6 +326,9 @@ def sanitize_text_generation_service_data(
             )
         ):
             request_body_options.pop("response_format", None)
+
+    if not supports_strict_outputs(model):
+        data.pop(CONF_STRICT, None)
 
     _clamp_max_completion_tokens(data, model, model_registry)
     if isinstance(request_body_options, dict) and not request_body_options:
@@ -321,8 +363,6 @@ def text_generation_model_capability_summary(
         unsupported.append("Home Assistant tool calls")
     if model in BROWSER_SEARCH_MODELS:
         supported.append("browser search")
-    if GroqCapability.COMPOUND in capabilities:
-        supported.append("Groq Compound tools")
     if GroqCapability.VISION in capabilities:
         supported.append("image input")
 
@@ -465,6 +505,22 @@ def text_to_speech_schema(
             default=_model_default(values, CONF_VOICE, DEFAULT_VOICE, voices),
         )
     )
+    directions = {}
+    if supports_vocal_directions(selected_model):
+        directions[
+            probatio.Optional(
+                CONF_VOCAL_DIRECTIONS,
+                default=_vocal_directions_default(values),
+            )
+        ] = selector(
+            {
+                "select": {
+                    "options": VOCAL_DIRECTION_OPTIONS,
+                    "custom_value": True,
+                    "mode": "dropdown",
+                }
+            }
+        )
     return probatio.Schema(
         {
             probatio.Required(
@@ -507,18 +563,7 @@ def text_to_speech_schema(
                     }
                 }
             ),
-            probatio.Optional(
-                CONF_VOCAL_DIRECTIONS,
-                default=_vocal_directions_default(values),
-            ): selector(
-                {
-                    "select": {
-                        "options": VOCAL_DIRECTION_OPTIONS,
-                        "custom_value": True,
-                        "mode": "dropdown",
-                    }
-                }
-            ),
+            **directions,
             probatio.Optional(
                 CONF_NORMALIZE_AUDIO,
                 default=(
@@ -569,6 +614,11 @@ def image_recognition_schema(
     )
 
 
+def text_generation_model_default(values: dict[str, Any], models: list[str]) -> str:
+    """Use the same available model for the form and its capability summary."""
+    return _model_default(values, CONF_MODEL, DEFAULT_TEXT_MODEL, models)
+
+
 def text_generation_basic_schema(
     user_input: dict[str, Any] | None = None,
     model_options: list[str] | None = None,
@@ -588,7 +638,7 @@ def text_generation_basic_schema(
             ): str,
             probatio.Required(
                 CONF_MODEL,
-                default=_model_default(values, CONF_MODEL, DEFAULT_TEXT_MODEL, models),
+                default=text_generation_model_default(values, models),
             ): selector(
                 {
                     "select": {
@@ -645,6 +695,15 @@ def _structured_output_option(key: str, default: Any) -> data_entry_flow.Optiona
     )
 
 
+def _reasoning_effort_options(model: str) -> list[dict[str, str]]:
+    """Restrict effort choices to the selected model's documented modes."""
+    return [
+        option
+        for option in REASONING_EFFORT_OPTIONS
+        if supports_reasoning_effort(model, option["value"])
+    ]
+
+
 def text_generation_advanced_schema(
     user_input: dict[str, Any] | None = None,
     model_registry: GroqModelRegistry | None = None,
@@ -683,7 +742,7 @@ def text_generation_advanced_schema(
                 probatio.Optional(
                     CONF_REASONING_EFFORT,
                     default=values.get(CONF_REASONING_EFFORT, ""),
-                ): selector({"select": {"options": REASONING_EFFORT_OPTIONS}}),
+                ): selector({"select": {"options": _reasoning_effort_options(model)}}),
                 probatio.Optional(
                     CONF_REASONING_FORMAT,
                     default=values.get(CONF_REASONING_FORMAT, ""),
@@ -702,21 +761,6 @@ def text_generation_advanced_schema(
                 default=values.get(CONF_PROMPT_CACHING, False),
             )
         ] = selector({"boolean": {}})
-    if _supports_model_option(model_registry, model, GroqCapability.COMPOUND):
-        schema[
-            probatio.Optional(
-                CONF_COMPOUND_BUILTIN_TOOLS,
-                default=values.get(CONF_COMPOUND_BUILTIN_TOOLS, []),
-            )
-        ] = selector(
-            {
-                "select": {
-                    "options": COMPOUND_BUILTIN_TOOL_OPTIONS,
-                    "multiple": True,
-                    "mode": "list",
-                }
-            }
-        )
     if _supports_model_option(model_registry, model, GroqFeature.STRUCTURED_OUTPUTS):
         schema.update(
             {
@@ -731,11 +775,12 @@ def text_generation_advanced_schema(
                 _structured_output_option(
                     CONF_SCHEMA, values.get(CONF_SCHEMA, {})
                 ): selector({"object": {}}),
-                _structured_output_option(
-                    CONF_STRICT, values.get(CONF_STRICT, False)
-                ): selector({"boolean": {}}),
             }
         )
+        if supports_strict_outputs(model):
+            schema[
+                _structured_output_option(CONF_STRICT, values.get(CONF_STRICT, False))
+            ] = selector({"boolean": {}})
     schema[
         probatio.Optional(
             CONF_REQUEST_BODY_OPTIONS,
@@ -852,6 +897,8 @@ def validate_text_generation_input(
         model_registry, model, GroqFeature.REASONING
     ):
         errors[CONF_MODEL] = "unsupported_reasoning_model"
+    elif not supports_reasoning_effort(model, user_input.get(CONF_REASONING_EFFORT)):
+        errors[CONF_REASONING_EFFORT] = "invalid_reasoning_effort"
     if user_input.get(CONF_PROMPT_CACHING) and not _supports_model_option(
         model_registry, model, GroqFeature.PROMPT_CACHING
     ):
@@ -894,6 +941,19 @@ def validate_text_generation_input(
         user_input.get(CONF_REQUEST_BODY_OPTIONS),
     ):
         errors[CONF_REQUEST_BODY_OPTIONS] = body_error
+    elif isinstance(body, dict) and not supports_reasoning_effort(
+        model, body.get(CONF_REASONING_EFFORT)
+    ):
+        errors[CONF_REQUEST_BODY_OPTIONS] = "invalid_reasoning_effort"
+    elif (
+        isinstance(body, dict)
+        and isinstance(response_format := body.get(CONF_RESPONSE_FORMAT), dict)
+        and response_format.get("type") == "json_schema"
+        and isinstance(settings := response_format.get("json_schema"), dict)
+        and settings.get(CONF_STRICT)
+        and not supports_strict_outputs(model)
+    ):
+        errors[CONF_REQUEST_BODY_OPTIONS] = "invalid_response_format"
     limit = _model_completion_token_limit(model, model_registry)
     if limit is not None:
         requested_max_tokens = _requested_max_completion_tokens(

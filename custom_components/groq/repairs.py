@@ -19,6 +19,7 @@ from .const import (
     CONF_SERVICE_TYPE,
     CONF_SUBENTRY_ID,
     DOMAIN,
+    FEATURE_IMAGE_RECOGNITION,
     FEATURE_TEXT_GENERATION,
     FEATURE_TEXT_TO_SPEECH,
     UNIQUE_ID,
@@ -37,6 +38,12 @@ from .types import GroqConfigEntry
 ISSUE_FFMPEG_MISSING = "ffmpeg_missing"
 ISSUE_MODEL_ACCESS = "model_access"
 ISSUE_MODEL_CONFIGURATION = "model_configuration"
+_ACCESS_TRANSLATIONS = {
+    "terms": "model_terms",
+    "retired": "model_retired",
+    "catalogue": "model_retired",
+    "permissions": "model_permissions",
+}
 _ISSUE_PREFIXES = tuple(
     f"{kind}_"
     for kind in (ISSUE_FFMPEG_MISSING, ISSUE_MODEL_ACCESS, ISSUE_MODEL_CONFIGURATION)
@@ -332,6 +339,7 @@ def _create_issue(
 
     def create() -> None:
         target_id = key.issue_id(entry_id, service_id)
+        current_ids = {target_id}
         identifier = service_id
         owner = None
         if (
@@ -351,6 +359,15 @@ def _create_issue(
             )
             for issue_id in target.obsolete_ids:
                 ir.async_delete_issue(hass, DOMAIN, issue_id)
+            current_ids = target.current_ids
+        # Catalogue discovery cannot supersede an inference failure. A
+        # later listing would otherwise clear it without a successful call.
+        if reason == "catalogue" and any(
+            issue.active
+            for issue_id in current_ids
+            if (issue := ir.async_get(hass).async_get_issue(DOMAIN, issue_id))
+        ):
+            return
         ir.async_create_issue(
             hass,
             DOMAIN,
@@ -360,7 +377,7 @@ def _create_issue(
             is_persistent=True,
             issue_domain=DOMAIN,
             severity=ir.IssueSeverity.ERROR,
-            translation_key=key.issue_type,
+            translation_key=_ACCESS_TRANSLATIONS.get(reason or "", key.issue_type),
             translation_placeholders=placeholders,
             data={
                 "entry_id": entry_id,
@@ -699,7 +716,11 @@ def _issue_service_matches(
     feature = data.get("feature")
     model = data.get("model")
     key = _RepairKey(
-        issue.translation_key or "",
+        (
+            ISSUE_MODEL_ACCESS
+            if issue.translation_key in _ACCESS_TRANSLATIONS.values()
+            else issue.translation_key or ""
+        ),
         model=model if isinstance(model, str) else None,
         feature=feature if isinstance(feature, str) else None,
     )
@@ -800,6 +821,13 @@ def async_reconcile_entry_issues(
                         )
                     else:
                         obsolete |= model not in configured_models
+                if (
+                    data.get("reason") == "catalogue"
+                    and model_registry is not None
+                    and model_registry.is_discovered
+                    and isinstance(model, str)
+                ):
+                    obsolete |= not model_registry.is_retired(model)
                 feature = data.get("feature")
                 if (
                     model_registry is not None
@@ -820,3 +848,22 @@ def async_reconcile_entry_issues(
                     refresh.async_keep([issue_id])
 
     _update_issue(reconcile)
+
+    if model_registry is None or not model_registry.is_discovered or remove_entry:
+        return
+    # Only flag known retirements after successful account discovery. Enterprise
+    # users can retain models that disappeared from the public catalogue.
+    for service_type, group in service_data_by_type(entry).items():
+        if service_type not in (FEATURE_TEXT_GENERATION, FEATURE_IMAGE_RECOGNITION):
+            continue
+        for service in group:
+            model = service.get(CONF_MODEL)
+            if isinstance(model, str) and model_registry.is_retired(model):
+                async_create_model_access_issue(
+                    hass,
+                    model,
+                    service.get(UNIQUE_ID),
+                    entry_id=entry.entry_id,
+                    subentry_id=service.get(CONF_SUBENTRY_ID),
+                    reason="catalogue",
+                )

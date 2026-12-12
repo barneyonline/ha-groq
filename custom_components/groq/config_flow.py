@@ -27,6 +27,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import GroqApiClient
 from .const import (
+    COMPOUND_MODELS,
     CONF_ADVANCED_OPTIONS,
     CONF_API_KEY,
     CONF_ENABLE_LONG_TTS,
@@ -36,6 +37,7 @@ from .const import (
     CONF_NAME,
     CONF_NORMALIZE_AUDIO,
     CONF_PROMPT,
+    CONF_REQUEST_BODY_OPTIONS,
     CONF_RESPONSE_FORMAT,
     CONF_SAMPLE_RATE,
     CONF_SCHEMA,
@@ -68,12 +70,14 @@ from .flow_schemas import (
     entry_defaults,
     image_recognition_schema,
     sanitize_text_generation_service_data,
+    saved_model_capabilities,
     service_type_schema,
     setup_schema,
     speech_to_text_schema,
     text_generation_advanced_schema,
     text_generation_basic_schema,
     text_generation_model_capability_summary,
+    text_generation_model_default,
     text_to_speech_schema,
     validate_text_generation_input,
     validate_user_input,
@@ -83,7 +87,10 @@ from .model_registry import (
     GroqModelRegistry,
 )
 from .types import GroqConfigEntry
-from .vocal_directions import vocal_directions_validation_error
+from .vocal_directions import (
+    supports_vocal_directions,
+    vocal_directions_validation_error,
+)
 
 _LOGGER = logging.getLogger(__name__)
 API_KEY_VALIDATION_TIMEOUT = aiohttp.ClientTimeout(total=10)
@@ -605,7 +612,23 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
     ) -> tuple[list[str], GroqModelRegistry]:
         """Return valid model ids and the registry used to derive them."""
         registry = await self._model_registry()
-        return _model_ids_for_feature(registry, feature), registry
+        model_ids = _model_ids_for_feature(registry, feature)
+        # A transient discovery failure must not replace a working enterprise ID
+        # when the user only edits another setting on the same service.
+        existing = self._existing_service_data()
+        saved = existing.get(CONF_MODEL)
+        if (
+            not registry.is_discovered
+            and isinstance(saved, str)
+            and saved
+            and saved not in COMPOUND_MODELS
+            and saved not in model_ids
+        ):
+            registry.preserve_selection(
+                saved, feature, saved_model_capabilities(existing)
+            )
+            model_ids.append(saved)
+        return model_ids, registry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -678,6 +701,17 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                     model_registry,
                 )
                 errors = validate_text_generation_input(user_input, model_registry)
+                if errors.get(CONF_REQUEST_BODY_OPTIONS) == "invalid_response_format":
+                    # Let users correct an inherited strict override on the form
+                    # that actually exposes the request body.
+                    self._pending_service_data = user_input
+                    return self.async_show_form(
+                        step_id="text_generation_advanced",
+                        data_schema=text_generation_advanced_schema(
+                            user_input, model_registry
+                        ),
+                        errors=errors,
+                    )
                 if errors:
                     return self.async_show_form(
                         step_id=FEATURE_TEXT_GENERATION,
@@ -694,17 +728,18 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
                     )
             return self._create_service_entry(FEATURE_TEXT_GENERATION, user_input)
 
+        existing = self._existing_service_data()
         return self.async_show_form(
             step_id=FEATURE_TEXT_GENERATION,
             data_schema=text_generation_basic_schema(
-                self._existing_service_data(),
+                existing,
                 model_options,
                 model_registry,
                 llm_api_options=_llm_api_select_options(self.hass),
             ),
             description_placeholders={
                 "model_capabilities": text_generation_model_capability_summary(
-                    (self._existing_service_data().get(CONF_MODEL) or model_options[0]),
+                    text_generation_model_default(existing, model_options),
                     model_registry,
                 )
             },
@@ -828,10 +863,15 @@ class GroqServiceSubentryFlow(ConfigSubentryFlow):
         baseline_model = (
             self._tts_model_context or existing_data.get(CONF_MODEL) or DEFAULT_MODEL
         )
-        schema_data = user_input or existing_data
-        selected_model = schema_data.get(CONF_MODEL) or baseline_model
+        if baseline_model not in model_options:
+            baseline_model = (
+                DEFAULT_MODEL if DEFAULT_MODEL in model_options else model_options[0]
+            )
+        selected_model = (user_input or {}).get(CONF_MODEL) or baseline_model
         voice_options = voice_options_for_model(selected_model)
         if user_input is not None:
+            if not supports_vocal_directions(selected_model):
+                user_input[CONF_VOCAL_DIRECTIONS] = ""
             user_input.setdefault(CONF_VOCAL_DIRECTIONS, "")
             if error := vocal_directions_validation_error(
                 user_input.get(CONF_VOCAL_DIRECTIONS)

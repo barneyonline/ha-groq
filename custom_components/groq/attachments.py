@@ -15,10 +15,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .errors import GroqError, translated_error
+from .model_registry import image_limit
 
 MAX_IMAGE_ATTACHMENT_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_ATTACHMENTS = 4
-MAX_IMAGE_ATTACHMENT_TOTAL_BYTES = 20 * 1024 * 1024
+MAX_IMAGE_REQUEST_BYTES = 20_000_000
+# Base64 adds a third to the source size. Check the exact serialized request later.
+MAX_IMAGE_ATTACHMENT_TOTAL_BYTES = MAX_IMAGE_REQUEST_BYTES // 4 * 3
 
 type ImageAttachmentSource = tuple[str | None, Path | None]
 type ImageAttachmentSources = tuple[ImageAttachmentSource, ...]
@@ -48,6 +51,15 @@ class ImageAttachmentBudget:
     remaining_bytes: int = field(
         default_factory=lambda: MAX_IMAGE_ATTACHMENT_TOTAL_BYTES
     )
+    count_limit: int = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.count_limit = self.remaining_count
+
+    @classmethod
+    def for_model(cls, model: str) -> ImageAttachmentBudget:
+        """Choose one count limit for current and historical images."""
+        return cls(remaining_count=image_limit(model, MAX_IMAGE_ATTACHMENTS))
 
     def admit(self, attachments: Iterable[Any]) -> ImageAttachmentSources:
         """Check the count before snapshotting sources for caching and file reads."""
@@ -62,9 +74,9 @@ class ImageAttachmentBudget:
         """Reject an attachment group that exceeds the remaining image count."""
         if count > self.remaining_count:
             raise ImageAttachmentBudgetExceeded(
-                f"Groq accepts at most {MAX_IMAGE_ATTACHMENTS} image attachments",
+                f"Groq accepts at most {self.count_limit} image attachments",
                 translation_key="too_many_attachments",
-                translation_placeholders={"limit": str(MAX_IMAGE_ATTACHMENTS)},
+                translation_placeholders={"limit": str(self.count_limit)},
             )
 
     def charge(self, group: ImageAttachmentGroup) -> None:
@@ -113,7 +125,7 @@ def _attachments_too_large() -> ImageAttachmentBudgetExceeded:
         "Groq image attachments exceed the combined attachment size limit",
         translation_key="attachments_too_large",
         translation_placeholders={
-            "limit_mb": str(MAX_IMAGE_ATTACHMENT_TOTAL_BYTES // 1024 // 1024)
+            "limit_mb": str(MAX_IMAGE_ATTACHMENT_TOTAL_BYTES // 1_000_000)
         },
     )
 
@@ -246,4 +258,15 @@ async def async_load_image_attachments(
 
     return await hass.async_add_executor_job(
         _read_attachment_group, sources, budget.remaining_bytes, historical
+    )
+
+
+def image_count(payload: dict[str, Any]) -> int:
+    """Count image inputs across current and retained messages, excluding schemas."""
+    return sum(
+        1
+        for message in payload.get("messages", [])
+        if isinstance(content := message.get("content"), list)
+        for part in content
+        if isinstance(part, dict) and part.get("type") == "image_url"
     )

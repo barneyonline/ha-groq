@@ -27,6 +27,7 @@ from .const import (
     DEFAULT_PROTECT_FREE_TIER,
     DEFAULT_STT_MODEL,
     FEATURE_SPEECH_TO_TEXT,
+    MAX_AUDIO_UPLOAD_BYTES,
     STT_LANGUAGES,
     UNIQUE_ID,
 )
@@ -38,7 +39,7 @@ from .types import GroqConfigEntry
 _LOGGER = logging.getLogger(__name__)
 
 PARALLEL_UPDATES = 1
-MAX_STT_AUDIO_BYTES = 25 * 1024 * 1024
+MAX_STT_AUDIO_BYTES = MAX_AUDIO_UPLOAD_BYTES
 
 
 def _stt_service_data(config_entry: GroqConfigEntry) -> list[dict[str, Any]]:
@@ -164,13 +165,14 @@ class GroqSTTEntity(stt.SpeechToTextEntity):
                 wav_file.setsampwidth(metadata.bit_rate.value // 8)
                 wav_file.setframerate(metadata.sample_rate.value)
                 write_chunk = wav_file.writeframesraw
-            total_bytes = 0
+            # PCM WAV uploads include a 44-byte header written by wave.
+            total_bytes = 44 if metadata.format == stt.AudioFormats.WAV else 0
             async for chunk in stream:
                 total_bytes += len(chunk)
                 if total_bytes > MAX_STT_AUDIO_BYTES:
                     _LOGGER.warning(
                         "Groq speech transcription audio exceeded %d MB limit",
-                        MAX_STT_AUDIO_BYTES // 1024 // 1024,
+                        MAX_STT_AUDIO_BYTES // 1_000_000,
                     )
                     return stt.SpeechResult(None, stt.SpeechResultState.ERROR)
                 write_chunk(chunk)

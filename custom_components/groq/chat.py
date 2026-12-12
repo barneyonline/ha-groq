@@ -436,7 +436,7 @@ async def _async_chat_log_messages(
 ) -> list[dict[str, Any]]:
     """Return OpenAI-compatible messages, including supported image attachments."""
     cache = history_cache if history_cache is not None else ChatHistoryCache()
-    budget = ImageAttachmentBudget()
+    budget = ImageAttachmentBudget.for_model(model)
     system_messages, turn_messages = _chat_log_history(chat_log, cache)
     # HA normally already added the current input. Match the latest user turn,
     # not an identical prompt from an older conversation turn.

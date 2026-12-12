@@ -723,7 +723,9 @@ async def test_real_model_change_clears_disabled_structured_outputs(hass, advanc
     entry = account(hass, services=[service])
     with patch(
         "custom_components.groq.config_flow.async_get_model_registry",
-        return_value=GroqModelRegistry(),
+        return_value=GroqModelRegistry(
+            BUILT_IN_MODELS.values(), include_built_ins=False
+        ),
     ):
         result = await hass.config_entries.subentries.async_init(
             (entry.entry_id, "text_generation"),
@@ -2639,3 +2641,47 @@ async def test_identical_cold_service_calls_share_only_cacheable_generation(
         await asyncio.gather(*tasks, return_exceptions=True)
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
+
+
+async def test_retirement_repair_requires_discovery_and_respects_enterprise(hass):
+    model = "llama-3.3-70b-versatile"
+    entry = account(hass, services=[text_service(model=model), voice_service()])
+    async_reconcile_entry_issues(hass, entry, model_registry=GroqModelRegistry())
+    assert not own_issues(hass)
+    missing = GroqModelRegistry(
+        [GroqModel("openai/gpt-oss-20b")], include_built_ins=False
+    )
+    async_reconcile_entry_issues(hass, entry, model_registry=missing)
+    (issue,) = own_issues(hass).values()
+    assert issue.translation_key == "model_retired"
+    assert issue.data["service_id"] == "text-service"
+    enterprise = GroqModelRegistry([GroqModel(model)], include_built_ins=False)
+    async_reconcile_entry_issues(hass, entry, model_registry=enterprise)
+    assert not own_issues(hass)
+    assert entry.subentries["text-service"].data["model"] == model
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_catalogue_changes_preserve_inference_denial(hass, monkeypatch, legacy):
+    """Only a successful inference can resolve this service's permission error."""
+    if legacy:
+        monkeypatch.delattr(ir, "async_refresh_issues", raising=False)
+    model = "llama-3.3-70b-versatile"
+    entry = account(hass, services=[text_service(model=model)])
+    async_create_model_access_issue(
+        hass,
+        model,
+        entry_id=entry.entry_id,
+        subentry_id="text-service",
+        reason="permissions",
+    )
+    for models in ([GroqModel("openai/gpt-oss-20b")], [GroqModel(model)]):
+        registry = GroqModelRegistry(models, include_built_ins=False)
+        async_reconcile_entry_issues(hass, entry, model_registry=registry)
+        (issue,) = own_issues(hass).values()
+        assert issue.translation_key == "model_permissions"
+        assert issue.data["reason"] == "permissions"
+    async_delete_model_access_issue(
+        hass, model, entry_id=entry.entry_id, subentry_id="text-service"
+    )
+    assert not own_issues(hass)

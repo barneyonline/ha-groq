@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Mga timestamp",
                     "description": "Piliin ang oras ng bawat salita, bawat bahagi o pareho. Kailangan ang detalyadong JSON."
+                },
+                "long_recording": {
+                    "name": "Mahabang recording",
+                    "description": "Gamitin ang lokal na ffmpeg para sa mga recording na hanggang 64 MiB at 30 minuto. Maaaring tumaas ang paggamit ng Groq kapag nag-upload ng mga bahaging magkakapatong. Kailangan ang JSON na walang timestamp."
                 }
             }
         }

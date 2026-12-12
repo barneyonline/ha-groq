@@ -178,3 +178,17 @@ async def test_device_diagnostics_adds_device_context() -> None:
     assert diagnostics["entry_data"]["api_key"] == "**REDACTED**"
     assert diagnostics["device"]["identifiers"] == [("groq", "abc")]
     assert diagnostics["device"]["manufacturer"] == "Groq"
+
+
+@pytest.mark.asyncio
+async def test_loaded_entry_exposes_rate_limit_summary():
+    from custom_components.groq.rate_limit import GroqRateLimiter
+
+    limiter = GroqRateLimiter()
+    entry = DummyEntry()
+    entry.runtime_data = SimpleNamespace(rate_limiter=limiter)
+    limiter.update_from_headers(None, {"x-ratelimit-limit-tokens": "8000"})
+    result = await async_get_config_entry_diagnostics(None, entry)
+    assert result["summary"]["rate_limits"]["last_response_limits"] == {
+        "limit_tokens": "8000"
+    }

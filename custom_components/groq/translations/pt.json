@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Marcas temporais",
                     "description": "Selecione marcas temporais por palavra, por segmento ou para ambos. Requer JSON detalhado."
+                },
+                "long_recording": {
+                    "name": "Gravação longa",
+                    "description": "Utilize o ffmpeg localmente para gravações até 64 MiB e 30 minutos. O envio de segmentos sobrepostos pode aumentar a utilização do Groq. É necessário usar JSON sem marcas temporais."
                 }
             }
         }

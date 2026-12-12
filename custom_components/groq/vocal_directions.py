@@ -4,9 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from .const import VOCAL_DIRECTION_NONE
+from .const import ORPHEUS_ARABIC_MODEL, VOCAL_DIRECTION_NONE
 
 VOCAL_DIRECTIONS_ERROR = "invalid_vocal_directions"
+
+
+def supports_vocal_directions(model: str) -> bool:
+    """Keep custom models compatible while excluding Saudi Arabic Orpheus."""
+    return model != ORPHEUS_ARABIC_MODEL
 
 
 def _is_single_word(value: str) -> bool:

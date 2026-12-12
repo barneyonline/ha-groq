@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Alege un nivel de raționament acceptat de model sau elimină reasoning_effort din opțiunile avansate ale cererii."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Format de raționament",
                         "include_reasoning": "Includeți raționamentul",
                         "prompt_caching": "Cache de răspuns local",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Utilizați ieșiri structurate",
                         "schema_name": "Numele schemei",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Modul în care modelele de raționament susținute expun conținutul raționamentului.",
                         "include_reasoning": "Solicită conținut de raționament pe modelele acceptate atunci când nu este setat niciun format de raționament.",
                         "prompt_caching": "Memorează în cache răspunsurile de serviciu Home Assistant la nivel local pentru modelele acceptate.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Solicită JSON care urmează schema configurată atunci când acest serviciu este utilizat pentru generarea de date.",
                         "schema_name": "Un identificator scurt trimis către Groq cu schema.",
                         "schema": "JSON Schema obiect trimis ca response_format.json_schema.schema.",
                         "strict": "Utilizează decodarea constrânsă Groq atunci când modelul selectat acceptă ieșiri structurate stricte.",
-                        "request_body_options": "Obiect JSON fuzionat în corpul solicitării de finalizare a chatului. Utilizați acest câmp pentru fiecare opțiune de creare a corpului de chat Groq care nu este afișată ca un câmp dedicat, inclusiv citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "Obiect JSON fuzionat în corpul solicitării de finalizare a chatului. Utilizați acest câmp pentru fiecare opțiune de creare a corpului de chat Groq care nu este afișată ca un câmp dedicat, inclusiv citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "Configurația modelului de serviciu Groq este nevalidă",
             "description": "Serviciul Groq {service_name} este configurat să utilizeze modelul {model}, dar nu se știe că modelul respectiv acceptă {feature}. Selectați un model care acceptă acest tip de serviciu."
+        },
+        "model_terms": {
+            "title": "Verifică termenii de utilizare a modelului Groq",
+            "description": "Citește termenii de utilizare pentru {model} în consola Groq. Acceptă-i dacă ești de acord sau alege alt model pentru acest serviciu."
+        },
+        "model_permissions": {
+            "title": "Accesul la modelul Groq este restricționat",
+            "description": "Verifică dacă atât organizația, cât și proiectul tău din Groq permit utilizarea modelului {model} sau alege alt model pentru acest serviciu."
+        },
+        "model_retired": {
+            "title": "Alege un model Groq înlocuitor",
+            "description": "Groq nu mai oferă modelul {model} pentru acest cont. Configurează din nou serviciul afectat. Încearcă Qwen 3.8 pentru imagini sau GPT-OSS pentru text. Dacă ai folosit Compound, verifică separat setările de căutare pe web."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Selectați un fișier audio sau o cale audio locală"
         },
         "audio_too_large": {
-            "message": "Sunetul selectat este prea mare; dimensiunea maximă este {limit_mb} MB"
+            "message": "Sunetul selectat este prea mare; dimensiunea maximă este {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "Răspunsurile bazate pe o schemă JSON nu pot fi combinate cu transmiterea în flux sau cu instrumente."
+        },
+        "strict_unsupported": {
+            "message": "Dezactivați modul strict sau alegeți un model compatibil."
+        },
+        "strict_schema_invalid": {
+            "message": "Pentru fiecare obiect, setați additionalProperties la false și includeți toate proprietățile în required."
+        },
+        "image_request_too_large": {
+            "message": "Solicitările cu imagini nu pot depăși 20 MB, inclusiv datele în base64, instrucțiunile și istoricul. Folosiți imagini mai mici."
+        },
+        "long_recording_format": {
+            "message": "Înregistrările lungi necesită formatul JSON fără marcaje temporale."
+        },
+        "audio_busy": {
+            "message": "Procesarea audio este ocupată. Încearcă din nou după încheierea altei sarcini."
+        },
+        "schema_required": {
+            "message": "Furnizează o schemă sau elimină strict și schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Înregistrările lungi pot dura cel mult 30 de minute."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Alege un nivel de raționament acceptat de model sau elimină reasoning_effort din opțiunile avansate ale cererii."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "Schemă JSON",
+                    "description": "Schemă JSON opțională pentru răspunsuri structurate de la modele compatibile."
+                },
+                "schema_name": {
+                    "name": "Numele schemei",
+                    "description": "Nume trimis către Groq împreună cu schema. Folosiți litere, cifre, liniuțe de subliniere sau cratime."
+                },
+                "strict": {
+                    "name": "Mod strict",
+                    "description": "Impune respectarea schemei dacă modelul acceptă modul strict."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Marcaje temporale",
                     "description": "Selectați marcaje temporale pentru cuvinte, segmente sau ambele. Este necesar formatul JSON detaliat."
+                },
+                "long_recording": {
+                    "name": "Înregistrare lungă",
+                    "description": "Folosește ffmpeg local pentru înregistrări de cel mult 64 MiB și 30 de minute. Încărcarea segmentelor suprapuse poate crește consumul în Groq. Este necesar formatul JSON fără marcaje temporale."
                 }
             }
         },

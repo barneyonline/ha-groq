@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "타임스탬프",
                     "description": "단어별 또는 구간별 타임스탬프를 선택하세요. 둘 다 선택할 수 있습니다. 상세 JSON이 필요합니다."
+                },
+                "long_recording": {
+                    "name": "긴 녹음",
+                    "description": "최대 64 MiB, 30분 길이의 녹음에 로컬 ffmpeg를 사용합니다. 일부 구간이 중복 업로드되어 Groq 사용량이 늘어날 수 있습니다. 타임스탬프가 없는 JSON이 필요합니다."
                 }
             }
         }
