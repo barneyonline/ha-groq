@@ -1327,3 +1327,63 @@ async def test_complete_catalog_skips_detail_workers(
             asyncio, "create_task", lambda *_: pytest.fail("unexpected worker")
         )
         assert await client._async_hydrate_models(models) == models
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("code", "reason"),
+    [
+        ("model_terms_required", "terms"),
+        ("model_decommissioned", "retired"),
+        ("model_not_found", "missing"),
+    ],
+)
+async def test_code_only_model_rejection_skips_account_reauth(code, reason):
+    response = Response(403, json.dumps({"error": {"code": code}}).encode())
+    client = GroqApiClient(Hass(), api_key="key", session=Session(response))
+    with (
+        patch.object(api, "async_create_model_access_issue") as create,
+        pytest.raises(GroqApiError),
+    ):
+        await perform(client, "json")
+    assert create.call_args.kwargs["reason"] == reason
+    assert "openai/gpt-oss-safeguard-20b" not in api.BROWSER_SEARCH_MODELS
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_diagnostics_capture_only_dimensions():
+    limiter = GroqRateLimiter()
+    response = Response(
+        429, b'{"error":{"message":"OTPM quota exceeded private-input"}}'
+    )
+    client = GroqApiClient(
+        Hass(), api_key="key", session=Session(response), rate_limiter=limiter
+    )
+    with pytest.raises(GroqRateLimitExceeded):
+        await perform(client, "json")
+    limiter.record_rejection({"error": {"code": "input_tokens_per_minute"}})
+    limiter.record_rejection([])
+    limiter.update_from_headers(
+        "guard",
+        {
+            "X-RateLimit-Remaining-Input-Tokens": "0",
+            "X-RateLimit-Reset-Input-Tokens": "20s",
+            "X-RateLimit-Limit-Output-Tokens": "500",
+            "X-RateLimit-Reset-Output-Tokens": "private-input",
+            "X-RateLimit-Limit-Requests": "secret",
+        },
+    )
+    with pytest.raises(GroqRateLimitExceeded):
+        limiter.raise_if_blocked("guard")
+    assert limiter.diagnostics() == {
+        "rejections_since_setup": {
+            "input_tokens_per_minute": 1,
+            "output_tokens_per_minute": 1,
+            "other": 1,
+        },
+        "last_response_limits": {
+            "remaining_input_tokens": "0",
+            "reset_input_tokens": "20s",
+            "limit_output_tokens": "500",
+        },
+    }

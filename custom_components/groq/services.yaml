@@ -35,18 +35,8 @@ generate_text:
               value: openai/gpt-oss-120b
             - label: OpenAI GPT-OSS Safeguard 20B
               value: openai/gpt-oss-safeguard-20b
-            - label: Llama 4 Scout 17B
-              value: meta-llama/llama-4-scout-17b-16e-instruct
-            - label: Llama 3.1 8B Instant
-              value: llama-3.1-8b-instant
-            - label: Llama 3.3 70B Versatile
-              value: llama-3.3-70b-versatile
-            - label: Qwen 3 32B
-              value: qwen/qwen3-32b
-            - label: Groq Compound
-              value: groq/compound
-            - label: Groq Compound Mini
-              value: groq/compound-mini
+            - label: Qwen 3.8 27B (preview)
+              value: qwen/qwen3.8-27b
     system_prompt:
       required: false
       selector:
@@ -109,9 +99,9 @@ generate_text:
       selector:
         select:
           options:
-            - label: Default
+            - label: Default (Qwen)
               value: default
-            - label: None
+            - label: None (Qwen)
               value: none
             - label: Low
               value: low
@@ -119,6 +109,8 @@ generate_text:
               value: medium
             - label: High
               value: high
+            - label: Extra high (Muse Spark Open)
+              value: xhigh
     reasoning_format:
       required: false
       advanced: true
@@ -210,18 +202,8 @@ generate_structured:
               value: openai/gpt-oss-120b
             - label: OpenAI GPT-OSS Safeguard 20B
               value: openai/gpt-oss-safeguard-20b
-            - label: Llama 4 Scout 17B
-              value: meta-llama/llama-4-scout-17b-16e-instruct
-            - label: Llama 3.1 8B Instant
-              value: llama-3.1-8b-instant
-            - label: Llama 3.3 70B Versatile
-              value: llama-3.3-70b-versatile
-            - label: Qwen 3 32B
-              value: qwen/qwen3-32b
-            - label: Groq Compound
-              value: groq/compound
-            - label: Groq Compound Mini
-              value: groq/compound-mini
+            - label: Qwen 3.8 27B (preview)
+              value: qwen/qwen3.8-27b
     system_prompt:
       required: false
       selector:
@@ -284,9 +266,9 @@ generate_structured:
       selector:
         select:
           options:
-            - label: Default
+            - label: Default (Qwen)
               value: default
-            - label: None
+            - label: None (Qwen)
               value: none
             - label: Low
               value: low
@@ -294,6 +276,8 @@ generate_structured:
               value: medium
             - label: High
               value: high
+            - label: Extra high (Muse Spark Open)
+              value: xhigh
     reasoning_format:
       required: false
       advanced: true
@@ -367,12 +351,24 @@ analyze_image:
         select:
           custom_value: true
           options:
-            - label: Llama 4 Scout 17B
-              value: meta-llama/llama-4-scout-17b-16e-instruct
-            - label: Qwen 3.6 27B
-              value: qwen/qwen3.6-27b
-            - label: Llama 4 Maverick 17B
-              value: meta-llama/llama-4-maverick-17b-128e-instruct
+            - label: Qwen 3.8 27B (preview)
+              value: qwen/qwen3.8-27b
+    schema:
+      required: false
+      advanced: true
+      selector:
+        object:
+    schema_name:
+      required: false
+      advanced: true
+      example: response
+      selector:
+        text:
+    strict:
+      required: false
+      advanced: true
+      selector:
+        boolean:
 
 extract_text_from_image:
   fields:
@@ -424,12 +420,8 @@ extract_text_from_image:
         select:
           custom_value: true
           options:
-            - label: Llama 4 Scout 17B
-              value: meta-llama/llama-4-scout-17b-16e-instruct
-            - label: Qwen 3.6 27B
-              value: qwen/qwen3.6-27b
-            - label: Llama 4 Maverick 17B
-              value: meta-llama/llama-4-maverick-17b-128e-instruct
+            - label: Qwen 3.8 27B (preview)
+              value: qwen/qwen3.8-27b
 
 transcribe_audio:
   fields:
@@ -480,6 +472,12 @@ transcribe_audio:
         text:
           multiline: true
 
+    long_recording:
+      required: false
+      advanced: true
+      default: false
+      selector:
+        boolean:
     response_format:
       required: false
       selector:

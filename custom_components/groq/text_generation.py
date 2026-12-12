@@ -14,9 +14,13 @@ from .api import (
     RESERVED_CHAT_BODY_OPTIONS,
     StructuredGenerationRequest,
     TextGenerationRequest,
+    VisionRequest,
     build_structured_generation_payload,
     build_text_generation_payload,
+    build_vision_payload,
+    vision_messages,
 )
+from .attachments import image_count
 from .compound_tools import (
     compound_builtin_tools_are_valid,
     compound_builtin_tools_request_value,
@@ -49,6 +53,7 @@ from .const import (
     DEFAULT_SYSTEM_PROMPT,
     DEFAULT_TEXT_MODEL,
     FEATURE_TEXT_GENERATION,
+    QWEN_VISION_MODEL,
     UNIQUE_ID,
 )
 from .feature_registry import GroqFeature
@@ -149,8 +154,13 @@ def structured_generation_request(
     strict: bool,
 ) -> StructuredGenerationRequest:
     """Extend a text request without duplicating fields or copying image data."""
+    options = {
+        item.name: getattr(request, item.name) for item in fields(TextGenerationRequest)
+    }
+    if isinstance(request, VisionRequest):
+        options["messages"] = vision_messages(request)
     return StructuredGenerationRequest(
-        **{item.name: getattr(request, item.name) for item in fields(request)},
+        **options,
         schema=schema,
         schema_name=schema_name,
         strict=strict,
@@ -580,8 +590,7 @@ def _payload_token_estimate(
         return 0
     items: Iterable[Any]
     if isinstance(value, dict):
-        # Image URLs, especially base64 data, encode transport bytes rather than
-        # text tokens. The provider enforces its model-specific image budget.
+        # Base64 represents transport bytes. Count image tokens separately.
         if value.get("type") == "image_url":
             return 0
         items = value.values()
@@ -655,6 +664,8 @@ async def async_request_context_window_error(
 
 
 def _context_payload(request: TextGenerationRequest) -> dict[str, Any]:
+    if isinstance(request, VisionRequest):
+        return build_vision_payload(request)
     return (
         build_structured_generation_payload(request)
         if isinstance(request, StructuredGenerationRequest)
@@ -669,10 +680,15 @@ def _context_window_error(
     string_estimates: dict[int, tuple[str, int]] | None,
 ) -> str | None:
     requested_completion = max(_completion_token_requests(request), default=0)
-    prompt_estimate = _payload_token_estimate(
-        payload, string_estimates, budget=context_window - requested_completion
+    image_tokens = (
+        2048 * image_count(payload) if request.model == QWEN_VISION_MODEL else 0
     )
-    if prompt_estimate + requested_completion <= context_window:
+    prompt_estimate = _payload_token_estimate(
+        payload,
+        string_estimates,
+        budget=context_window - requested_completion - image_tokens,
+    )
+    if prompt_estimate + image_tokens + requested_completion <= context_window:
         return None
     return (
         f"Groq model {request.model} has a {context_window:,} token context window. "

@@ -1066,8 +1066,8 @@ def test_runtime_ignores_prompt_caching_for_unsupported_text_models():
 
 
 def test_model_registry_infers_capabilities():
-    assert set(COMPOUND_MODELS) <= set(TEXT_MODELS)
-    assert "qwen/qwen3.6-27b" in VISION_MODELS
+    assert COMPOUND_MODELS.isdisjoint(TEXT_MODELS)
+    assert "qwen/qwen3.8-27b" in VISION_MODELS
     assert infer_capabilities("whisper-large-v3") == frozenset(
         {GroqCapability.SPEECH_TO_TEXT}
     )
@@ -1088,8 +1088,8 @@ def test_model_registry_infers_capabilities():
     )
     assert GroqModelRegistry().supports("groq/compound", GroqFeature.TEXT_GENERATION)
     assert GroqCapability.COMPOUND in infer_capabilities("groq/compound-mini")
-    compound = GroqModelRegistry().get("groq/compound")
-    assert compound is not None
+    assert GroqModelRegistry().get("groq/compound") is None
+    compound = model_from_api({"id": "groq/compound"})
     assert compound.context_window == 131072
     assert compound.max_completion_tokens == 8192
     assert GroqModelRegistry().supports(
@@ -2897,7 +2897,7 @@ async def test_list_models_service_returns_registry_without_refresh():
         service_call({ATTR_CONFIG_ENTRY_ID: "entry-id", "refresh": False})
     )
 
-    assert any(model["id"] == "llama-3.1-8b-instant" for model in response["models"])
+    assert any(model["id"] == "qwen/qwen3.8-27b" for model in response["models"])
 
 
 @pytest.mark.asyncio
@@ -2908,3 +2908,126 @@ async def test_account_service_requires_entry_id():
     with pytest.raises(ServiceValidationError) as err:
         await handler(service_call({"refresh": False}))
     assert err.value.translation_key == "config_entry_required"
+
+
+@pytest.mark.asyncio
+async def test_qwen_assist_keeps_image_during_tool_call(hass, state_tool_api, tmp_path):
+    image = tmp_path / "kitchen.png"
+    image.write_bytes(b"image")
+    client = DummyToolTextClient()
+    entity = GroqConversationEntity(
+        hass,
+        DummyEntry(),
+        {
+            "unique_id": "qwen-assist",
+            "model": "qwen/qwen3.8-27b",
+            "stream": False,
+            CONF_LLM_HASS_API: [state_tool_api.id],
+        },
+        client,
+    )
+    prompt = "Compare this photo to the kitchen light state."
+    log = conversation.ChatLog(hass, "fixture")
+    attachment = conversation.Attachment(
+        media_content_id="media-source://media_source/local/kitchen.png",
+        mime_type="image/png",
+        path=image,
+    )
+    log.async_add_user_content(
+        conversation.UserContent(content=prompt, attachments=[attachment])
+    )
+    await entity._async_handle_message(
+        DummyConversationInput(
+            text=prompt,
+            language="en",
+            agent_id="conversation.groq_assist",
+            extra_system_prompt=None,
+            attachments=[attachment],
+        ),
+        log,
+    )
+    assert len(client.requests) == 2
+    for request in client.requests:
+        user = next(m for m in request.messages if m["role"] == "user")
+        assert (
+            user["content"][1]["image_url"]["url"] == "data:image/png;base64,aW1hZ2U="
+        )
+    assert client.requests[1].messages[-1]["role"] == "tool"
+
+
+@pytest.mark.asyncio
+async def test_qwen_assist_correlates_multiple_devices(hass, state_tool_api):
+    class TwoLightsClient(DummyToolTextClient):
+        async def async_generate_text(self, request):
+            response = await super().async_generate_text(request)
+            if response.tool_calls:
+                response.tool_calls.append(
+                    {
+                        "id": "call_2",
+                        "type": "function",
+                        "function": {
+                            "name": "GetState",
+                            "arguments": '{"entity_id":"light.hall"}',
+                        },
+                    }
+                )
+            return response
+
+    client = TwoLightsClient()
+    entity = GroqConversationEntity(
+        hass,
+        DummyEntry(),
+        {
+            "model": "qwen/qwen3.8-27b",
+            "stream": False,
+            "reasoning_effort": "low",
+            CONF_LLM_HASS_API: [state_tool_api.id],
+        },
+        client,
+    )
+    await entity._async_handle_message(
+        *_conversation_turn(hass, "Check the kitchen and hall lights")
+    )
+    assert [request.reasoning_effort for request in client.requests] == ["low", "low"]
+    assert {
+        item["tool_call_id"]: json.loads(item["content"])["data"]["entity_id"]
+        for item in client.requests[-1].messages
+        if item["role"] == "tool"
+    } == {"call_1": "light.kitchen", "call_2": "light.hall"}
+
+
+@pytest.mark.asyncio
+async def test_qwen_task_strict_camera_structure(hass, tmp_path):
+    from base64 import b64decode
+
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    path = tmp_path / "camera.png"
+    path.write_bytes(b64decode(png))
+    client = DummyTextClient('{"present":false,"parcel_count":0}')
+    entity = GroqAITaskEntity(
+        hass,
+        DummyEntry(),
+        {"unique_id": "delivery", "model": "qwen/qwen3.8-27b"},
+        client,
+    )
+    task = GenDataTask(
+        name="delivery",
+        instructions="Check for parcels",
+        structure=probatio.Schema(
+            {probatio.Required("present"): bool, probatio.Required("parcel_count"): int}
+        ),
+        attachments=[
+            conversation.Attachment(
+                media_content_id="media-source://camera/front_door",
+                mime_type="image/png",
+                path=path,
+            )
+        ],
+    )
+    result = await entity._async_generate_data(
+        task, await _async_task_chat_log(hass, task)
+    )
+    assert result.data == {"present": False, "parcel_count": 0}
+    (request,) = client.requests
+    assert request.strict is True
+    assert f"data:image/png;base64,{png}" in json.dumps(request.messages)

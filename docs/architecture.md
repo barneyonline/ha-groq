@@ -65,7 +65,7 @@ flowchart TD
 | `text_generation.py`, `structured.py` | Effective generation options, request checks and local schema validation |
 | `services.py` | Authorized action target resolution, response actions and dynamic descriptions |
 | `attachments.py` | Authorized bounded media reads and attachment conversion |
-| `stt.py`, `tts.py`, `audio_files.py` | Speech platforms and cancellation-safe bounded ffmpeg I/O/files |
+| `stt.py`, `tts.py`, `audio_files.py`, `long_recording.py` | Speech platforms and cancellation-safe bounded ffmpeg I/O/files |
 | `entity.py`, `diagnostics.py`, `repairs.py` | Device identity, redacted diagnostics and recoverable owned issues |
 
 ## Lifecycle
@@ -169,7 +169,10 @@ of one waiter leaves another waiter intact, while the last cancellation or entry
 unload cancels and drains the work. Unrelated speech requests may run concurrently,
 up to eight owned synthesis tasks. Each account shares two FFmpeg slots across
 probes, conversion and stitching, with up to 32 waiting jobs. A running process holds its slot through cleanup,
-including when an account reloads.
+including when an account reloads. Each account admits one long recording at a
+time before reading the file, with up to 32 waiting jobs. Decoding reserves the
+input size against the shared 250 MiB temporary storage budget. Sequential
+transcription releases the FFmpeg slot before uploading the first chunk.
 
 Provider rate headers support numeric and composite durations. The local guard
 uses exhausted quota windows rather than unrelated healthy windows. The existing

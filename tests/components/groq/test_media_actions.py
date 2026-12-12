@@ -1,0 +1,194 @@
+"""Exercise media actions through Home Assistant with synthetic media."""
+
+import io
+import json
+import wave
+from base64 import b64decode
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+from homeassistant.components import camera
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.setup import async_setup_component
+
+from custom_components.groq.const import QWEN_VISION_MODEL
+
+from .test_foundation import DummyResponse
+from .test_lifecycle_contracts import LifecycleSession, account
+
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.usefixtures("enable_custom_integrations"),
+]
+
+PNG = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+    "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+)
+
+
+class DoorCamera(camera.Camera):
+    """Supply a fixed one-pixel PNG without contacting a camera."""
+
+    _attr_name = "Door"
+
+    def __init__(self):
+        super().__init__()
+        self.content_type = "image/png"
+
+    async def async_camera_image(self, width=None, height=None):
+        return b64decode(PNG)
+
+
+class MediaSession(LifecycleSession):
+    """Serve synthetic Groq responses and retain the outgoing payloads."""
+
+    def __init__(self):
+        super().__init__()
+        self.chat = []
+        self.uploads = []
+        self.transcripts = iter(
+            ["Direct upload", "The back door.", "Back door is open"]
+        )
+        self.delivery = {"package_present": True, "package_count": 2}
+
+    def request(self, method, url, **kwargs):
+        if url.endswith("/models"):
+            return super().request(method, url, **kwargs)
+        if url.endswith("/chat/completions"):
+            self.chat.append(kwargs["json"])
+            message = {"content": json.dumps(self.delivery)}
+            return DummyResponse(
+                200, {}, {"model": QWEN_VISION_MODEL, "choices": [{"message": message}]}
+            )
+        assert url.endswith("/audio/transcriptions")
+        self.uploads.append(
+            {field["name"]: value for field, _, value in kwargs["data"]._fields}
+        )
+        return DummyResponse(200, {}, {"text": next(self.transcripts)})
+
+
+@pytest.fixture
+async def provider(hass):
+    assert await async_setup_component(hass, "homeassistant", {})
+    services = [
+        {
+            "subentry_id": service_id,
+            "subentry_type": kind,
+            "title": service_id,
+            "unique_id": None,
+            "data": {"service_type": kind, "name": service_id, "model": model},
+        }
+        for service_id, kind, model in (
+            ("door", "image_recognition", QWEN_VISION_MODEL),
+            ("speech", "speech_to_text", "whisper-large-v3-turbo"),
+        )
+    ]
+    entry = account(hass, services=services)
+    session = MediaSession()
+    with patch(
+        "custom_components.groq.api.async_get_clientsession", return_value=session
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        yield session
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("option", [{"strict": True}, {"schema_name": "delivery"}])
+async def test_missing_camera_schema(hass, provider, option):
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            "groq",
+            "analyze_image",
+            {
+                "service_id": "door",
+                "camera_entity_id": "camera.door",
+                "prompt": "Count packages.",
+                **option,
+            },
+            blocking=True,
+            return_response=True,
+        )
+    assert err.value.translation_key == "schema_required"
+    assert not provider.chat
+
+
+async def test_structured_camera_action(hass, provider):
+    assert await async_setup_component(hass, "camera", {})
+    await hass.data[camera.DATA_COMPONENT].async_add_entities([DoorCamera()])
+    schema = {
+        "type": "object",
+        "properties": {
+            "package_present": {"type": "boolean"},
+            "package_count": {"type": "integer"},
+        },
+        "required": ["package_present", "package_count"],
+        "additionalProperties": False,
+    }
+    result = await hass.services.async_call(
+        "groq",
+        "analyze_image",
+        {
+            "service_id": "door",
+            "camera_entity_id": "camera.door",
+            "prompt": "Are there packages at the door? Count them.",
+            "schema_name": "delivery",
+            "schema": schema,
+            "strict": True,
+        },
+        blocking=True,
+        return_response=True,
+    )
+    assert result["data"] == provider.delivery
+    assert result["model"] == QWEN_VISION_MODEL
+    (payload,) = provider.chat
+    assert payload["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {"name": "delivery", "schema": schema, "strict": True},
+    }
+    assert {
+        "type": "image_url",
+        "image_url": {"url": f"data:image/png;base64,{PNG}"},
+    } in payload["messages"][-1]["content"]
+
+
+async def test_long_recording_opt_in(hass, provider, tmp_path):
+    path = tmp_path / "meeting.wav"
+    with wave.open(str(path), "wb") as output:
+        output.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        output.writeframes(bytes(32))
+    hass.config.allowlist_external_dirs.add(str(tmp_path))
+    data = {"service_id": "speech", "audio_file": str(path), "language": "en"}
+    process = Mock(returncode=0, wait=AsyncMock())
+    process.stdin.drain = AsyncMock()
+    # Ten minutes plus one second crosses the production chunk boundary.
+    process.stdout.read = AsyncMock(side_effect=[bytes(601 * 32000), b""])
+    process.stderr.read = AsyncMock(return_value=b"")
+    with patch("asyncio.create_subprocess_exec", return_value=process) as spawn:
+        direct = await hass.services.async_call(
+            "groq", "transcribe_audio", data, blocking=True, return_response=True
+        )
+        spawn.assert_not_awaited()
+        assert direct["text"] == "Direct upload"
+        assert provider.uploads[0]["file"] == path.read_bytes()
+        result = await hass.services.async_call(
+            "groq",
+            "transcribe_audio",
+            {**data, "long_recording": True},
+            blocking=True,
+            return_response=True,
+        )
+    spawn.assert_awaited_once()
+    process.stdin.write.assert_called_once_with(path.read_bytes())
+    assert result == {
+        "filename": "meeting.wav",
+        "model": "whisper-large-v3-turbo",
+        "language": "en",
+        "text": "The back door is open",
+    }
+    for upload, seconds in zip(provider.uploads[1:], (600, 3), strict=True):
+        assert upload["language"] == "en"
+        with wave.open(io.BytesIO(upload["file"])) as chunk:
+            assert chunk.getframerate() == 16000
+            assert chunk.getnframes() == seconds * 16000

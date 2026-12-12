@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Velg et resonneringsnivå som modellen støtter, eller fjern reasoning_effort fra de avanserte forespørselsalternativene."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Begrunnelsesformat",
                         "include_reasoning": "Inkluder resonnement",
                         "prompt_caching": "Lokal svarbuffer",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Bruk strukturerte utdata",
                         "schema_name": "Skjemanavn",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Hvordan støttede resonneringsmodeller avslører resonnementinnhold.",
                         "include_reasoning": "Ber om resonnementinnhold på støttede modeller når intet resonneringsformat er angitt.",
                         "prompt_caching": "Cacher som samsvarer med Home Assistant-tjenestesvar lokalt for støttede modeller.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Ber om JSON som følger det konfigurerte skjemaet når denne tjenesten brukes til datagenerering.",
                         "schema_name": "En kort identifikator sendt til Groq med skjemaet.",
                         "schema": "JSON Schema objekt sendt som response_format.json_schema.schema.",
                         "strict": "Bruker Groq begrenset dekoding når den valgte modellen støtter strenge strukturerte utdata.",
-                        "request_body_options": "JSON-objektet slått sammen med forespørselsteksten for chatfullføring. Bruk dette feltet for hvert Groq chat-opprett kroppsalternativ som ikke vises som et dedikert felt, inkludert citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "JSON-objektet slått sammen med forespørselsteksten for chatfullføring. Bruk dette feltet for hvert Groq chat-opprett kroppsalternativ som ikke vises som et dedikert felt, inkludert citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "Groq tjenestemodellkonfigurasjon er ugyldig",
             "description": "Groq-tjenesten {service_name} er konfigurert til å bruke modellen {model}, men den modellen er ikke kjent for å støtte {feature}. Velg en modell som støtter denne tjenestetypen."
+        },
+        "model_terms": {
+            "title": "Se gjennom vilkårene for Groq-modellen",
+            "description": "Les vilkårene for {model} i Groq-konsollen. Godta dem hvis du er enig, eller velg en annen modell for denne tjenesten."
+        },
+        "model_permissions": {
+            "title": "Tilgangen til Groq-modellen er begrenset",
+            "description": "Sjekk om både organisasjonen og prosjektet ditt i Groq tillater bruk av {model}, eller velg en annen modell for denne tjenesten."
+        },
+        "model_retired": {
+            "title": "Velg en ny Groq-modell",
+            "description": "Groq tilbyr ikke lenger {model} for denne kontoen. Konfigurer den berørte tjenesten på nytt. Prøv Qwen 3.8 for bilder eller GPT-OSS for tekst. Hvis du brukte Compound, bør du gå gjennom innstillingene for nettsøk separat."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Velg en lydfil eller lokal lydbane"
         },
         "audio_too_large": {
-            "message": "Den valgte lyden er for stor; maksimal størrelse er {limit_mb} MB"
+            "message": "Den valgte lyden er for stor; maksimal størrelse er {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "Svar som følger et JSON-skjema, kan ikke kombineres med strømming eller verktøy."
+        },
+        "strict_unsupported": {
+            "message": "Slå av streng modus eller velg en kompatibel modell."
+        },
+        "strict_schema_invalid": {
+            "message": "Sett additionalProperties til false for hvert objekt, og ta med alle egenskaper i required."
+        },
+        "image_request_too_large": {
+            "message": "Bildeforespørsler kan være på maksimalt 20 MB inkludert base64-data, instruksjoner og historikk. Bruk mindre bilder."
+        },
+        "long_recording_format": {
+            "message": "Lange opptak krever JSON uten tidsstempler."
+        },
+        "audio_busy": {
+            "message": "Lydbehandlingen er opptatt. Prøv igjen når en annen jobb er ferdig."
+        },
+        "schema_required": {
+            "message": "Angi et skjema eller fjern strict og schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Lange opptak kan vare i opptil 30 minutter."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Velg et resonneringsnivå som modellen støtter, eller fjern reasoning_effort fra de avanserte forespørselsalternativene."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "JSON-skjema",
+                    "description": "Valgfritt JSON-skjema for strukturerte svar fra kompatible modeller."
+                },
+                "schema_name": {
+                    "name": "Skjemanavn",
+                    "description": "Navn som sendes til Groq sammen med skjemaet. Bruk bokstaver, tall, understreker eller bindestreker."
+                },
+                "strict": {
+                    "name": "Streng modus",
+                    "description": "Krev at svaret følger skjemaet hvis modellen støtter streng modus."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Tidsstempler",
                     "description": "Velg tidsstempler for ord, segmenter eller begge deler. Krever detaljert JSON."
+                },
+                "long_recording": {
+                    "name": "Langt opptak",
+                    "description": "Bruk ffmpeg lokalt for opptak på opptil 64 MiB og 30 minutter. Opplasting av overlappende deler kan øke forbruket hos Groq. Krever JSON uten tidsstempler."
                 }
             }
         },

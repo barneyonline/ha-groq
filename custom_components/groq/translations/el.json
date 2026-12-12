@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Επιλέξτε επίπεδο συλλογισμού που υποστηρίζει το μοντέλο ή αφαιρέστε το reasoning_effort από τις σύνθετες επιλογές αιτήματος."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Μορφή αιτιολογίας",
                         "include_reasoning": "Συμπεριλάβετε τον συλλογισμό",
                         "prompt_caching": "Τοπική κρυφή μνήμη απόκρισης",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Χρησιμοποιήστε δομημένες εξόδους",
                         "schema_name": "Όνομα σχήματος",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Πώς τα υποστηριζόμενα μοντέλα συλλογιστικής εκθέτουν το συλλογιστικό περιεχόμενο.",
                         "include_reasoning": "Ζητάει συλλογιστικό περιεχόμενο σε υποστηριζόμενα μοντέλα όταν δεν έχει οριστεί μορφή συλλογισμού.",
                         "prompt_caching": "Αποθηκεύσεις κρυφής μνήμης που αντιστοιχούν στις αποκρίσεις της υπηρεσίας Home Assistant τοπικά για υποστηριζόμενα μοντέλα.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Ζητάει το JSON που ακολουθεί το διαμορφωμένο σχήμα όταν αυτή η υπηρεσία χρησιμοποιείται για τη δημιουργία δεδομένων.",
                         "schema_name": "Ένα σύντομο αναγνωριστικό στάλθηκε στο Groq με το σχήμα.",
                         "schema": "Το αντικείμενο JSON Schema στάλθηκε ως response_format.json_schema.schema.",
                         "strict": "Χρησιμοποιεί περιορισμένη αποκωδικοποίηση Groq όταν το επιλεγμένο μοντέλο υποστηρίζει αυστηρές δομημένες εξόδους.",
-                        "request_body_options": "Το αντικείμενο JSON συγχωνεύτηκε στο σώμα αιτήματος ολοκλήρωσης συνομιλίας. Χρησιμοποιήστε αυτό το πεδίο για κάθε επιλογή δημιουργίας σώματος συνομιλίας Groq που δεν εμφανίζεται ως αποκλειστικό πεδίο, συμπεριλαμβανομένων των citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "Το αντικείμενο JSON συγχωνεύτηκε στο σώμα αιτήματος ολοκλήρωσης συνομιλίας. Χρησιμοποιήστε αυτό το πεδίο για κάθε επιλογή δημιουργίας σώματος συνομιλίας Groq που δεν εμφανίζεται ως αποκλειστικό πεδίο, συμπεριλαμβανομένων των citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "Η διαμόρφωση μοντέλου υπηρεσίας Groq δεν είναι έγκυρη",
             "description": "Η υπηρεσία Groq {service_name} έχει ρυθμιστεί να χρησιμοποιεί το μοντέλο {model}, αλλά αυτό το μοντέλο δεν είναι γνωστό ότι υποστηρίζει το {feature}. Επιλέξτε ένα μοντέλο που υποστηρίζει αυτόν τον τύπο υπηρεσίας."
+        },
+        "model_terms": {
+            "title": "Ελέγξτε τους όρους του μοντέλου Groq",
+            "description": "Διαβάστε τους όρους για το {model} στην κονσόλα Groq. Αν συμφωνείτε, αποδεχτείτε τους ή επιλέξτε άλλο μοντέλο για αυτή την υπηρεσία."
+        },
+        "model_permissions": {
+            "title": "Η πρόσβαση στο μοντέλο Groq είναι περιορισμένη",
+            "description": "Ελέγξτε αν ο οργανισμός και το έργο σας στο Groq επιτρέπουν τη χρήση του {model} ή επιλέξτε άλλο μοντέλο για αυτή την υπηρεσία."
+        },
+        "model_retired": {
+            "title": "Επιλέξτε νέο μοντέλο Groq",
+            "description": "Το Groq δεν προσφέρει πλέον το {model} σε αυτόν τον λογαριασμό. Ρυθμίστε ξανά την επηρεαζόμενη υπηρεσία. Δοκιμάστε το Qwen 3.8 για εικόνες ή το GPT-OSS για κείμενο. Αν χρησιμοποιούσατε το Compound, ελέγξτε ξεχωριστά τις ρυθμίσεις αναζήτησης στον ιστό."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Επιλέξτε ένα αρχείο ήχου ή μια τοπική διαδρομή ήχου"
         },
         "audio_too_large": {
-            "message": "Ο επιλεγμένος ήχος είναι πολύ μεγάλος. Το μέγιστο μέγεθος είναι {limit_mb} MB"
+            "message": "Ο επιλεγμένος ήχος είναι πολύ μεγάλος. Το μέγιστο μέγεθος είναι {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "Οι απαντήσεις βάσει σχήματος JSON δεν συνδυάζονται με ροή δεδομένων ή εργαλεία."
+        },
+        "strict_unsupported": {
+            "message": "Απενεργοποιήστε την αυστηρή λειτουργία ή επιλέξτε συμβατό μοντέλο."
+        },
+        "strict_schema_invalid": {
+            "message": "Για κάθε αντικείμενο ορίστε την τιμή false στο additionalProperties και προσθέστε όλες τις ιδιότητες στο required."
+        },
+        "image_request_too_large": {
+            "message": "Το αίτημα με εικόνες δεν μπορεί να υπερβαίνει τα 20 MB μαζί με τα δεδομένα base64, τις οδηγίες και το ιστορικό. Χρησιμοποιήστε μικρότερες εικόνες."
+        },
+        "long_recording_format": {
+            "message": "Οι μεγάλες ηχογραφήσεις απαιτούν JSON χωρίς χρονικές σημάνσεις."
+        },
+        "audio_busy": {
+            "message": "Η επεξεργασία ήχου είναι απασχολημένη. Δοκιμάστε ξανά όταν τελειώσει άλλη εργασία."
+        },
+        "schema_required": {
+            "message": "Δώστε ένα σχήμα ή αφαιρέστε τα strict και schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Οι μεγάλες ηχογραφήσεις μπορούν να διαρκούν έως 30 λεπτά."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Επιλέξτε επίπεδο συλλογισμού που υποστηρίζει το μοντέλο ή αφαιρέστε το reasoning_effort από τις σύνθετες επιλογές αιτήματος."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "Σχήμα JSON",
+                    "description": "Προαιρετικό σχήμα JSON για δομημένες απαντήσεις από συμβατά μοντέλα."
+                },
+                "schema_name": {
+                    "name": "Όνομα σχήματος",
+                    "description": "Όνομα που αποστέλλεται στο Groq μαζί με το σχήμα. Χρησιμοποιήστε γράμματα, ψηφία, κάτω παύλες ή ενωτικά."
+                },
+                "strict": {
+                    "name": "Αυστηρή λειτουργία",
+                    "description": "Επιβάλλει την τήρηση του σχήματος, αν το μοντέλο υποστηρίζει αυστηρή λειτουργία."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Χρονικές σημάνσεις",
                     "description": "Επιλέξτε χρονικές σημάνσεις ανά λέξη, ανά τμήμα ή και τα δύο. Απαιτείται η αναλυτική μορφή JSON."
+                },
+                "long_recording": {
+                    "name": "Μεγάλη ηχογράφηση",
+                    "description": "Χρησιμοποιήστε το ffmpeg τοπικά για ηχογραφήσεις έως 64 MiB και 30 λεπτά. Η μεταφόρτωση επικαλυπτόμενων τμημάτων μπορεί να αυξήσει τη χρήση του Groq. Απαιτείται JSON χωρίς χρονικές σημάνσεις."
                 }
             }
         },

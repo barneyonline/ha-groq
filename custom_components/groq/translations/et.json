@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Vali mudeli toetatud arutlustase või eemalda reasoning_effort päringu täpsematest valikutest."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Põhjendusvorm",
                         "include_reasoning": "Kaasake arutluskäik",
                         "prompt_caching": "Kohalik vastuste vahemälu",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Kasutage struktureeritud väljundeid",
                         "schema_name": "Skeemi nimi",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Kuidas toetatud arutlusmudelid arutlussisu paljastavad.",
                         "include_reasoning": "Nõuab põhjendatud sisu toetatud mudelitel, kui arutlusvormingut pole määratud.",
                         "prompt_caching": "Vahemälu, mis vastavad Home Assistant teenuse vastustele toetatud mudelite jaoks kohapeal.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Nõuab JSON, mis järgib konfigureeritud skeemi, kui seda teenust kasutatakse andmete genereerimiseks.",
                         "schema_name": "Lühike identifikaator, mis saadeti numbrile Groq koos skeemiga.",
                         "schema": "JSON Schema objekt saadeti kui response_format.json_schema.schema.",
                         "strict": "Kasutab Groq piiratud dekodeerimist, kui valitud mudel toetab rangelt struktureeritud väljundeid.",
-                        "request_body_options": "JSON objekt liideti vestluse lõpetamise taotluse kehasse. Kasutage seda välja iga Groq vestluse keha loomise valikule, mida ei kuvata spetsiaalse väljana, sealhulgas citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "JSON objekt liideti vestluse lõpetamise taotluse kehasse. Kasutage seda välja iga Groq vestluse keha loomise valikule, mida ei kuvata spetsiaalse väljana, sealhulgas citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "Groq teenusemudeli konfiguratsioon on kehtetu",
             "description": "Teenus Groq {service_name} on konfigureeritud kasutama mudelit {model}, kuid see mudel teadaolevalt ei toeta {feature}. Valige mudel, mis seda teenusetüüpi toetab."
+        },
+        "model_terms": {
+            "title": "Vaata üle Groqi mudeli kasutustingimused",
+            "description": "Loe Groqi konsoolis mudeli {model} kasutustingimusi. Kui oled nendega nõus, kinnita nõusolek või vali selle teenuse jaoks teine mudel."
+        },
+        "model_permissions": {
+            "title": "Juurdepääs Groqi mudelile on piiratud",
+            "description": "Kontrolli, kas nii sinu Groqi organisatsioon kui ka projekt lubavad kasutada mudelit {model}, või vali selle teenuse jaoks teine mudel."
+        },
+        "model_retired": {
+            "title": "Vali uus Groqi mudel",
+            "description": "Groq ei paku sellele kontole enam mudelit {model}. Seadista mõjutatud teenus uuesti. Proovi piltide jaoks mudelit Qwen 3.8 või teksti jaoks mudelit GPT-OSS. Kui kasutasid Compoundi, vaata veebiotsingu seaded eraldi üle."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Valige helifail või kohalik helitee"
         },
         "audio_too_large": {
-            "message": "Valitud heli on liiga suur; maksimaalne suurus on {limit_mb} MB"
+            "message": "Valitud heli on liiga suur; maksimaalne suurus on {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "JSON-skeemile vastavat väljundit ei saa kasutada koos voogedastuse ega tööriistadega."
+        },
+        "strict_unsupported": {
+            "message": "Lülita range režiim välja või vali ühilduv mudel."
+        },
+        "strict_schema_invalid": {
+            "message": "Määra iga objekti välja additionalProperties väärtuseks false ja lisa kõik omadused loendisse required."
+        },
+        "image_request_too_large": {
+            "message": "Piltidega päringu suurus koos base64-andmete, juhiste ja ajalooga ei tohi ületada 20 MB. Kasuta väiksemaid pilte."
+        },
+        "long_recording_format": {
+            "message": "Pikad salvestised nõuavad ajatempliteta JSON-vormingut."
+        },
+        "audio_busy": {
+            "message": "Helitöötlus on hõivatud. Proovi uuesti pärast teise töö lõppu."
+        },
+        "schema_required": {
+            "message": "Lisa skeem või eemalda strict ja schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Pikad salvestised võivad kesta kuni 30 minutit."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Vali mudeli toetatud arutlustase või eemalda reasoning_effort päringu täpsematest valikutest."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "JSON-skeem",
+                    "description": "Valikuline JSON-skeem ühilduvate mudelite struktureeritud vastuste jaoks."
+                },
+                "schema_name": {
+                    "name": "Skeemi nimi",
+                    "description": "Koos skeemiga Groqile saadetav nimi. Kasuta tähti, numbreid, alakriipse või sidekriipse."
+                },
+                "strict": {
+                    "name": "Range režiim",
+                    "description": "Nõua skeemi täpset järgimist, kui mudel toetab ranget režiimi."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Ajatemplid",
                     "description": "Vali sõnade, lõikude või mõlema ajatemplid. Nõuab üksikasjalikku JSON-vormingut."
+                },
+                "long_recording": {
+                    "name": "Pikk salvestis",
+                    "description": "Kasuta kohalikku ffmpeg-i kuni 64 MiB suuruste ja kuni 30 minuti pikkuste salvestiste jaoks. Kattuvate lõikude üleslaadimine võib suurendada Groqi kasutusmahtu. Nõutav on ajatemplita JSON."
                 }
             }
         },

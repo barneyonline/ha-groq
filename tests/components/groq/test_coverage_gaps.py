@@ -454,7 +454,7 @@ def test_services_yaml_guides_action_inputs():
         ]
     )
     assert any(
-        option["value"] == "llama-3.1-8b-instant"
+        option["value"] == "qwen/qwen3.8-27b"
         for option in services["generate_structured"]["fields"]["model"]["selector"][
             "select"
         ]["options"]
@@ -1000,8 +1000,14 @@ async def test_api_client_hydrates_model_limits():
                     200,
                     {
                         "data": [
-                            {"id": "custom-model"},
+                            {
+                                "id": "custom-model",
+                                "input_modalities": ["text", "image"],
+                                "owned_by": "enterprise",
+                                "context_window": 100,
+                            },
                             {"id": "openai/gpt-oss-20b"},
+                            {"id": "qwen/qwen3.6-27b", "active": False},
                         ]
                     },
                 ),
@@ -1009,7 +1015,6 @@ async def test_api_client_hydrates_model_limits():
                     200,
                     {
                         "id": "custom-model",
-                        "context_window": 100,
                         "max_completion_tokens": 40,
                     },
                 ),
@@ -1029,8 +1034,12 @@ async def test_api_client_hydrates_model_limits():
 
     assert models[0].context_window == 100
     assert models[0].max_completion_tokens == 40
+    assert models[0].owned_by == "enterprise"
+    assert GroqCapability.VISION in models[0].capabilities
     assert models[1].context_window == 200
     assert models[1].max_completion_tokens == 80
+    assert not models[2].active
+    assert len(client._session.calls) == 3
     assert client._session.calls[1]["args"][1].endswith("/models/custom-model")
     assert client._session.calls[2]["args"][1].endswith("/models/openai%2Fgpt-oss-20b")
     assert (
@@ -1633,11 +1642,11 @@ def test_flow_schema_and_text_generation_helpers_cover_branches():
     assert image_recognition_schema()(
         {
             "name": "Vision",
-            "model": "meta-llama/llama-4-scout-17b-16e-instruct",
+            "model": "qwen/qwen3.8-27b",
         }
     )
     assert text_generation_basic_schema()(
-        {"name": "Text", "model": "llama-3.1-8b-instant"}
+        {"name": "Text", "model": "openai/gpt-oss-20b"}
     )
     registry = GroqModelRegistry()
     assert text_generation_advanced_schema(
@@ -2617,7 +2626,7 @@ async def test_config_flow_remaining_paths(hass, monkeypatch):
 
     reconfigure_text_flow = ReconfigureTextFlow()
     merged = await reconfigure_text_flow.async_step_text_generation(
-        {CONF_NAME: "Text", CONF_MODEL: "llama-3.1-8b-instant"}
+        {CONF_NAME: "Text", CONF_MODEL: "qwen/qwen3.8-27b"}
     )
     assert merged["data"][CONF_NAME] == "Text"
 
@@ -2648,8 +2657,8 @@ async def test_config_flow_remaining_paths(hass, monkeypatch):
         await form_flow.async_step_text_generation(
             {
                 CONF_NAME: "Text",
-                CONF_MODEL: "llama-3.1-8b-instant",
-                "reasoning_effort": "low",
+                CONF_MODEL: "qwen/qwen3.8-27b",
+                "prompt_caching": True,
             }
         )
     )["errors"][CONF_MODEL]
@@ -2695,7 +2704,7 @@ async def test_config_flow_remaining_paths(hass, monkeypatch):
         await form_flow.async_step_image_recognition(
             {
                 CONF_NAME: "Vision",
-                CONF_MODEL: "meta-llama/llama-4-scout-17b-16e-instruct",
+                CONF_MODEL: "qwen/qwen3.8-27b",
             }
         )
     )["service_type"] == FEATURE_IMAGE_RECOGNITION

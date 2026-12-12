@@ -4,12 +4,26 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from functools import lru_cache
 from typing import Any
 
-from .const import PROMPT_CACHING_MODELS, REASONING_MODELS, STRUCTURED_OUTPUTS_MODELS
+from .const import (
+    COMPOUND_MODELS,
+    DEFAULT_VISION_MODEL as DEFAULT_VISION_MODEL,
+    MODELS,
+    MUSE_VISION_MODEL,
+    PROMPT_CACHING_MODELS,
+    QWEN_VISION_MODEL,
+    REASONING_MODELS,
+    RETIRED_MODELS,
+    STRICT_STRUCTURED_OUTPUTS_MODELS,
+    STRUCTURED_OUTPUTS_MODELS,
+    STT_MODELS,
+    TEXT_MODELS,
+    VISION_MODELS,
+)
 from .feature_registry import GroqFeature
 
 
@@ -63,7 +77,29 @@ class GroqModel:
         }
 
 
-DEFAULT_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+def image_limit(model_id: str, default: int = 4) -> int:
+    """Return the model's documented per-request image limit."""
+    if model_id == QWEN_VISION_MODEL:
+        return 3
+    if model_id == MUSE_VISION_MODEL:
+        return 5
+    return default
+
+
+def supports_reasoning_effort(model_id: str, effort: object) -> bool:
+    """Match the selected reasoning model's effort modes, including UI defaults."""
+    if effort == "xhigh":
+        return model_id == MUSE_VISION_MODEL
+    if effort in ("none", "default"):
+        return model_id in (QWEN_VISION_MODEL, "qwen/qwen3-32b")
+    return effort in (None, "", "low", "medium", "high")
+
+
+def supports_strict_outputs(model_id: str) -> bool:
+    """Return whether Groq documents strict JSON Schema decoding."""
+    return model_id in STRICT_STRUCTURED_OUTPUTS_MODELS
+
+
 DEFAULT_STRUCTURED_MODEL = "openai/gpt-oss-20b"
 
 CAPABILITY_METADATA_KEYS = frozenset(
@@ -150,7 +186,17 @@ VISION_MODEL_MARKERS = frozenset(
         "vl",
     }
 )
-VISION_MODEL_PREFIXES = ("qwen/qwen3.6-",)
+VISION_MODEL_PREFIXES = ("qwen/qwen3.6-", "qwen/qwen3.8-")
+
+_MULTIMODAL_CAPABILITIES = frozenset(
+    {
+        GroqCapability.TEXT_GENERATION,
+        GroqCapability.REASONING,
+        GroqCapability.VISION,
+        GroqCapability.STRUCTURED_OUTPUTS,
+        GroqCapability.TOOL_CALLING,
+    }
+)
 
 BUILT_IN_MODELS: dict[str, GroqModel] = {
     "llama-3.1-8b-instant": GroqModel(
@@ -212,8 +258,22 @@ BUILT_IN_MODELS: dict[str, GroqModel] = {
                 GroqCapability.TEXT_GENERATION,
                 GroqCapability.REASONING,
                 GroqCapability.PROMPT_CACHING,
+                GroqCapability.STRUCTURED_OUTPUTS,
+                GroqCapability.TOOL_CALLING,
             }
         ),
+    ),
+    QWEN_VISION_MODEL: GroqModel(
+        model_id=QWEN_VISION_MODEL,
+        context_window=131072,
+        max_completion_tokens=16384,
+        capabilities=_MULTIMODAL_CAPABILITIES,
+    ),
+    MUSE_VISION_MODEL: GroqModel(
+        model_id=MUSE_VISION_MODEL,
+        context_window=131072,
+        max_completion_tokens=131072,
+        capabilities=_MULTIMODAL_CAPABILITIES,
     ),
     "qwen/qwen3-32b": GroqModel(
         model_id="qwen/qwen3-32b",
@@ -470,7 +530,7 @@ def infer_capabilities(model_id: str) -> frozenset[GroqCapability]:
         capabilities.add(GroqCapability.SPEECH_TO_TEXT)
     elif "orpheus" in model:
         capabilities.add(GroqCapability.TEXT_TO_SPEECH)
-    elif model.endswith("-tts") or "tts" in model:
+    elif "tts" in model or "prompt-guard" in model:
         return frozenset()
     else:
         capabilities.add(GroqCapability.TEXT_GENERATION)
@@ -519,19 +579,52 @@ class GroqModelRegistry:
         include_built_ins: bool = True,
     ) -> None:
         self._allow_missing_inference = include_built_ins
-        self._models = dict(BUILT_IN_MODELS) if include_built_ins else {}
+        self._models: dict[str, GroqModel] = {}
+        if include_built_ins:
+            self.update(
+                BUILT_IN_MODELS[key]
+                for key in (*TEXT_MODELS, *VISION_MODELS, *STT_MODELS, *MODELS)
+            )
         if models:
             self.update(models)
+
+    @property
+    def is_discovered(self) -> bool:
+        """Return whether the registry reflects a successful account lookup."""
+        return not self._allow_missing_inference
 
     @property
     def models(self) -> dict[str, GroqModel]:
         """Return registered models by id."""
         return self._models
 
+    def preserve_selection(
+        self, model_id: str, feature: GroqFeature, saved: set[GroqCapability]
+    ) -> None:
+        """Keep an existing service selectable when discovery metadata is offline."""
+        model = model_from_api({"id": model_id})
+        capabilities = model.capabilities | FEATURE_CAPABILITIES[feature] | saved
+        self.update([replace(model, capabilities=capabilities)])
+
+    def replace_discovered(self, models: Iterable[GroqModel]) -> None:
+        """Refresh the catalogue shared by actions and already loaded entities."""
+        discovered = GroqModelRegistry(models, include_built_ins=False)
+        self._models = discovered.models
+        self._allow_missing_inference = False
+
+    def is_retired(self, model_id: str) -> bool:
+        """Respect enterprise access and ignore failed discovery."""
+        listed = self.get(model_id)
+        return (
+            self.is_discovered
+            and model_id in RETIRED_MODELS
+            and (listed is None or not listed.active)
+        )
+
     def update(self, models: Iterable[GroqModel]) -> None:
         """Merge discovered models into the registry."""
         for model in models:
-            if model.model_id:
+            if model.model_id and model.model_id not in COMPOUND_MODELS:
                 self._models[model.model_id] = model
 
     def get(self, model_id: str) -> GroqModel | None:

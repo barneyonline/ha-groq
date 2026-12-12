@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Pasirinkite modelio palaikomą samprotavimo lygį arba pašalinkite reasoning_effort iš išplėstinių užklausos parinkčių."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Samprotavimo formatas",
                         "include_reasoning": "Įtraukite samprotavimus",
                         "prompt_caching": "Vietinė atsakymų talpykla",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Naudokite struktūrinius išėjimus",
                         "schema_name": "Schemos pavadinimas",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Kaip palaikomi samprotavimo modeliai atskleidžia samprotavimo turinį.",
                         "include_reasoning": "Prašo samprotavimo turinio palaikomuose modeliuose, kai nenustatytas joks argumentavimo formatas.",
                         "prompt_caching": "Talpyklos, atitinkančios palaikomų modelių Home Assistant paslaugų atsakymus.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Prašo JSON, kuris atitinka sukonfigūruotą schemą, kai ši paslauga naudojama duomenims generuoti.",
                         "schema_name": "Trumpas identifikatorius, išsiųstas į Groq su schema.",
                         "schema": "JSON Schema objektas išsiųstas kaip response_format.json_schema.schema.",
                         "strict": "Naudoja apribotą Groq dekodavimą, kai pasirinktas modelis palaiko griežtus struktūrinius išėjimus.",
-                        "request_body_options": "JSON objektas sujungtas į pokalbio užbaigimo užklausos turinį. Naudokite šį lauką kiekvienai Groq pokalbių kūrimo parinkčiai, kuri nerodomas kaip specialus laukas, įskaitant citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "JSON objektas sujungtas į pokalbio užbaigimo užklausos turinį. Naudokite šį lauką kiekvienai Groq pokalbių kūrimo parinkčiai, kuri nerodomas kaip specialus laukas, įskaitant citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "Groq paslaugų modelio konfigūracija neteisinga",
             "description": "Groq paslauga {service_name} sukonfigūruota naudoti modelį {model}, tačiau žinoma, kad šis modelis nepalaiko {feature}. Pasirinkite modelį, kuris palaiko šį paslaugos tipą."
+        },
+        "model_terms": {
+            "title": "Peržiūrėkite „Groq“ modelio sąlygas",
+            "description": "„Groq“ konsolėje perskaitykite modelio {model} naudojimo sąlygas. Jei su jomis sutinkate, patvirtinkite jas arba pasirinkite kitą šios paslaugos modelį."
+        },
+        "model_permissions": {
+            "title": "Prieiga prie „Groq“ modelio apribota",
+            "description": "Patikrinkite, ar jūsų „Groq“ organizacija ir projektas leidžia naudoti modelį {model}, arba pasirinkite kitą šios paslaugos modelį."
+        },
+        "model_retired": {
+            "title": "Pasirinkite kitą „Groq“ modelį",
+            "description": "„Groq“ šiai paskyrai nebesiūlo modelio {model}. Iš naujo sukonfigūruokite atitinkamą paslaugą. Vaizdams išbandykite „Qwen 3.8“, o tekstui – „GPT-OSS“. Jei naudojote „Compound“, atskirai peržiūrėkite paieškos internete nustatymus."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Pasirinkite garso failą arba vietinį garso kelią"
         },
         "audio_too_large": {
-            "message": "Pasirinktas garsas per didelis; maksimalus dydis yra {limit_mb} MB"
+            "message": "Pasirinktas garsas per didelis; maksimalus dydis yra {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "Atsakymų pagal JSON schemą negalima derinti su srautiniu perdavimu ar įrankiais."
+        },
+        "strict_unsupported": {
+            "message": "Išjunkite griežtą režimą arba pasirinkite suderinamą modelį."
+        },
+        "strict_schema_invalid": {
+            "message": "Kiekvieno objekto lauko additionalProperties reikšmę nustatykite į false ir visas savybes įtraukite į sąrašą required."
+        },
+        "image_request_too_large": {
+            "message": "Užklausa su vaizdais negali viršyti 20 MB, įskaitant base64 duomenis, nurodymus ir istoriją. Naudokite mažesnius vaizdus."
+        },
+        "long_recording_format": {
+            "message": "Ilgiems įrašams reikia JSON formato be laiko žymų."
+        },
+        "audio_busy": {
+            "message": "Garso apdorojimas užimtas. Bandykite dar kartą pasibaigus kitai užduočiai."
+        },
+        "schema_required": {
+            "message": "Pateikite schemą arba pašalinkite strict ir schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Ilgi įrašai gali trukti iki 30 minučių."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Pasirinkite modelio palaikomą samprotavimo lygį arba pašalinkite reasoning_effort iš išplėstinių užklausos parinkčių."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "JSON schema",
+                    "description": "Pasirinktinė JSON schema suderinamų modelių struktūrizuotiems atsakymams."
+                },
+                "schema_name": {
+                    "name": "Schemos pavadinimas",
+                    "description": "Kartu su schema į „Groq“ siunčiamas pavadinimas. Naudokite raides, skaitmenis, apatinius brūkšnius arba brūkšnelius."
+                },
+                "strict": {
+                    "name": "Griežtas režimas",
+                    "description": "Reikalauti tiksliai laikytis schemos, jei modelis palaiko griežtą režimą."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Laiko žymos",
                     "description": "Pasirinkite žodžių, segmentų arba abiejų laiko žymas. Reikia išsamaus JSON formato."
+                },
+                "long_recording": {
+                    "name": "Ilgas įrašas",
+                    "description": "Naudokite vietinę ffmpeg programą iki 64 MiB dydžio ir iki 30 minučių trukmės įrašams. Įkeliant persidengiančias dalis gali padidėti Groq naudojimo apimtis. Reikalingas JSON be laiko žymų."
                 }
             }
         },

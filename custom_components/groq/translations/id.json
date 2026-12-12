@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Stempel waktu",
                     "description": "Pilih stempel waktu untuk setiap kata, segmen, atau keduanya. Memerlukan JSON terperinci."
+                },
+                "long_recording": {
+                    "name": "Rekaman panjang",
+                    "description": "Gunakan ffmpeg secara lokal untuk rekaman berukuran hingga 64 MiB dan berdurasi hingga 30 menit. Mengunggah bagian yang tumpang tindih dapat meningkatkan penggunaan Groq. Memerlukan JSON tanpa stempel waktu."
                 }
             }
         }

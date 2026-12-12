@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Tímamerki",
                     "description": "Veldu tímamerki fyrir orð, hluta upptökunnar eða hvort tveggja. Krefst ítarlegs JSON-sniðs."
+                },
+                "long_recording": {
+                    "name": "Löng upptaka",
+                    "description": "Notaðu ffmpeg á tækinu fyrir upptökur sem eru allt að 64 MiB og 30 mínútur að lengd. Ef hlutar upptökunnar skarast við upphleðslu getur notkun á Groq aukist. Krefst JSON án tímastimpla."
                 }
             }
         }

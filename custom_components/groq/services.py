@@ -7,6 +7,7 @@ import mimetypes
 from base64 import b64decode, b64encode
 from binascii import Error as BinasciiError
 from collections.abc import Awaitable, Callable, Coroutine
+from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
@@ -55,6 +56,7 @@ from .const import (
     FEATURE_IMAGE_RECOGNITION,
     FEATURE_SPEECH_TO_TEXT,
     FEATURE_TEXT_GENERATION,
+    MAX_AUDIO_UPLOAD_BYTES,
     STT_LANGUAGE_OPTIONS,
     UNIQUE_ID,
     CONF_SUBENTRY_ID,
@@ -62,11 +64,13 @@ from .const import (
 from .errors import translated_service_error
 from .feature_registry import GroqFeature
 from .json_utils import JSON_EXECUTOR_THRESHOLD, estimated_json_size_exceeds
+from .long_recording import MAX_RECORDING_BYTES, async_transcribe_recording
 from .model_registry import DEFAULT_VISION_MODEL, GroqCapability, GroqModelRegistry
 from .prompt_cache import GroqPromptCache
 from .repairs import (
     async_create_model_configuration_issue,
     async_delete_model_configuration_issue,
+    async_reconcile_entry_issues,
 )
 from .runtime import GroqRuntimeData, async_get_runtime
 from .subentries import service_data_for_type
@@ -77,6 +81,7 @@ from .text_generation import (
     request_body_compound_builtin_tools,
     request_body_options_error_message,
     async_request_context_window_error,
+    structured_generation_request,
     service_prompt_caching,
 )
 from .types import GroqConfigEntry
@@ -117,7 +122,7 @@ SERVICE_TRANSLATE_AUDIO = "translate_audio"
 SERVICE_CLEAR_CACHE = "clear_cache"
 SERVICE_LIST_MODELS = "list_models"
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
-MAX_AUDIO_BYTES = 25 * 1024 * 1024
+MAX_AUDIO_BYTES = MAX_AUDIO_UPLOAD_BYTES
 
 _REGISTERED = "services_registered"
 _SERVICE_DESCRIPTIONS = "service_descriptions"
@@ -198,6 +203,9 @@ VISION_SCHEMA = probatio.Schema(
         _MODEL_SELECTOR: cv.string,
         probatio.Required(ATTR_PROMPT): cv.string,
         probatio.Optional(ATTR_SYSTEM_PROMPT): cv.string,
+        probatio.Optional(ATTR_SCHEMA): probatio.All(dict, probatio.Length(min=1)),
+        probatio.Optional(ATTR_SCHEMA_NAME): cv.string,
+        probatio.Optional(ATTR_STRICT): cv.boolean,
         probatio.Optional(ATTR_CAMERA_ENTITY_ID): cv.entity_id,
         probatio.Optional(ATTR_IMAGE_FILE): cv.string,
         probatio.Optional(ATTR_IMAGE_PATH): cv.string,
@@ -234,6 +242,7 @@ _AUDIO_SCHEMA = probatio.Schema(
 )
 TRANSCRIBE_AUDIO_SCHEMA = _AUDIO_SCHEMA.extend(
     {
+        probatio.Optional("long_recording"): cv.boolean,
         probatio.Optional("response_format"): probatio.In({"json", "verbose_json"}),
         probatio.Optional("timestamp_granularities"): [
             probatio.In({"word", "segment"})
@@ -501,6 +510,8 @@ def _ensure_model(
             and service_data is not None
             and service_data.get(ATTR_MODEL) == model
             and runtime.client.can_update_repairs
+            # Retirement already has a service-specific access repair.
+            and not runtime.model_registry.is_retired(model)
         ):
             async_create_model_configuration_issue(
                 hass,
@@ -702,6 +713,18 @@ def _image_data_url(content: bytes, content_type: str | None) -> str:
     """Return an image data URL from binary content."""
     media_type = content_type or "image/jpeg"
     return f"data:{media_type};base64,{b64encode(content).decode('ascii')}"
+
+
+def _audio_size_error(limit: int) -> ServiceValidationError:
+    """Report the provider limit in MB or the local recording cap in MiB."""
+    size = (
+        f"{limit // 1024**2} MiB"
+        if limit == MAX_RECORDING_BYTES
+        else f"{limit // 1_000_000} MB"
+    )
+    return _service_error(
+        "audio_too_large", f"Selected audio is too large (maximum {size})", limit=size
+    )
 
 
 def _ensure_size_limit(
@@ -950,7 +973,7 @@ async def _image_url_from_call(
 
 
 async def _audio_from_local_path(
-    hass: HomeAssistant, audio_path: str
+    hass: HomeAssistant, audio_path: str, limit: int | None = None
 ) -> tuple[bytes, str]:
     """Return audio bytes and filename from an allowlisted local path."""
     allowed = await hass.async_add_executor_job(
@@ -976,28 +999,25 @@ async def _audio_from_local_path(
             f"Local file is not audio: {audio_path}",
             path=audio_path,
         )
+    limit = limit or MAX_AUDIO_BYTES
     size = await hass.async_add_executor_job(lambda: path.stat().st_size)
-    _ensure_size_limit(size, MAX_AUDIO_BYTES, "audio_too_large", "audio")
+    if size > limit:
+        raise _audio_size_error(limit)
     try:
-        content = await hass.async_add_executor_job(
-            read_bounded_file, path, MAX_AUDIO_BYTES
-        )
+        content = await hass.async_add_executor_job(read_bounded_file, path, limit)
     except ValueError as err:
-        raise _service_error(
-            "audio_too_large",
-            "Selected audio is too large",
-            limit_mb=MAX_AUDIO_BYTES // 1024 // 1024,
-        ) from err
+        raise _audio_size_error(limit) from err
     return content, path.name
 
 
 async def _audio_from_media_source(
     hass: HomeAssistant,
     audio_file: str,
+    limit: int | None = None,
 ) -> tuple[bytes, str]:
     """Return audio bytes and filename from Home Assistant media or local path."""
     if not is_media_source_id(audio_file):
-        return await _audio_from_local_path(hass, audio_file)
+        return await _audio_from_local_path(hass, audio_file, limit)
     from homeassistant.components.media_source import Unresolvable
 
     try:
@@ -1019,17 +1039,18 @@ async def _audio_from_media_source(
             f"Selected media is not audio: {audio_file}",
             path=audio_file,
         )
-    return await _audio_from_local_path(hass, str(media.path))
+    return await _audio_from_local_path(hass, str(media.path), limit)
 
 
 async def _audio_from_call(hass: HomeAssistant, call: ServiceCall) -> tuple[bytes, str]:
     """Resolve the audio source selected for a speech-to-text action."""
+    limit = MAX_RECORDING_BYTES if call.data.get("long_recording") else MAX_AUDIO_BYTES
     if audio_file := call.data.get(ATTR_AUDIO_FILE):
         await _ensure_media_access(hass, call, admin_only=True)
-        return await _audio_from_media_source(hass, audio_file)
+        return await _audio_from_media_source(hass, audio_file, limit)
     if audio_path := call.data.get(ATTR_AUDIO_PATH):
         await _ensure_media_access(hass, call, admin_only=True)
-        return await _audio_from_local_path(hass, audio_path)
+        return await _audio_from_local_path(hass, audio_path, limit)
     raise _service_error(
         "audio_source_required",
         "Select an audio file or local audio path",
@@ -1201,6 +1222,15 @@ def _handle_vision(
             entry=entry,
             service_data=service_data,
         )
+        schema = call.data.get(ATTR_SCHEMA)
+        if schema is None and (
+            call.data.get(ATTR_STRICT) or ATTR_SCHEMA_NAME in call.data
+        ):
+            raise _service_error(
+                "schema_required", "Provide a schema or remove strict and schema_name"
+            )
+        if schema is not None:
+            _ensure_model(runtime, model, GroqFeature.STRUCTURED_OUTPUTS)
         cacheable = service_prompt_caching(
             entry, service_data
         ) and _prompt_cache_allowed(runtime, model)
@@ -1218,6 +1248,18 @@ def _handle_vision(
             config_subentry_id=service_data.get(CONF_SUBENTRY_ID),
             protect_free_tier=_service_protect_free_tier(service_data),
         )
+        structured = None
+        if schema is not None:
+            structured = structured_generation_request(
+                request,
+                schema,
+                call.data.get(ATTR_SCHEMA_NAME, "response"),
+                strict=call.data.get(ATTR_STRICT, False),
+            )
+        if error := await async_request_context_window_error(
+            hass, runtime.model_registry, structured or request
+        ):
+            raise _service_error("request_invalid", error, message=error)
         key = (
             await _async_cache_key(
                 hass,
@@ -1229,6 +1271,9 @@ def _handle_vision(
                     "prompt": request.prompt,
                     "system_prompt": request.system_prompt,
                     "image_url": request.image_url,
+                    "schema": schema,
+                    "schema_name": call.data.get(ATTR_SCHEMA_NAME),
+                    "strict": call.data.get(ATTR_STRICT),
                 },
             )
             if cacheable
@@ -1240,6 +1285,8 @@ def _handle_vision(
             # The shared worker validates once even for overlapping misses.
             if isinstance(source, _DeferredInlineImage):
                 await hass.async_add_executor_job(_validate_image_url, source.url)
+            if structured is not None:
+                return await runtime.client.async_generate_structured(structured)
             result = await runtime.client.async_analyze_image(request)
             return {
                 "text": result.text,
@@ -1299,7 +1346,10 @@ def _handle_transcribe_audio(
             entry=entry,
             service_data=service_data,
         )
-        audio, filename = await _audio_from_call(hass, call)
+        long_recording = call.data.get("long_recording", False)
+        if long_recording and response_format != "json":
+            message = "Long recordings require JSON without timestamps"
+            raise _service_error("long_recording_format", message)
         language = (
             "en"
             if translate
@@ -1310,9 +1360,7 @@ def _handle_transcribe_audio(
                 service_data.get(CONF_LANGUAGE, DEFAULT_STT_LANGUAGE),
             )
         )
-        kwargs = dict(
-            audio=audio,
-            filename=filename,
+        kwargs: dict[str, Any] = dict(
             model=model,
             language=language,
             # Translation prompts must be in English, unlike the saved prompt,
@@ -1326,15 +1374,39 @@ def _handle_transcribe_audio(
             config_subentry_id=service_data.get(CONF_SUBENTRY_ID),
             protect_free_tier=_service_protect_free_tier(service_data),
         )
-        if translate or response_format == "verbose_json":
-            result = await runtime.client.async_transcribe_audio_result(
-                **kwargs,
-                response_format=response_format,
-                timestamp_granularities=granularities,
-                translate=translate,
-            )
-        else:
-            result = {"text": await runtime.client.async_transcribe_audio(**kwargs)}
+        # Limit concurrent decoded buffers before reading any large files.
+        async with (
+            runtime.client.audio_resource_budget.recording_slot()
+            if long_recording
+            else nullcontext()
+        ):
+            if long_recording:
+                runtime.client.ensure_open()
+            audio, filename = await _audio_from_call(hass, call)
+            if long_recording:
+                result = {
+                    "text": await async_transcribe_recording(
+                        hass,
+                        audio,
+                        runtime.client,
+                        kwargs,
+                    )
+                }
+            elif translate or response_format == "verbose_json":
+                result = await runtime.client.async_transcribe_audio_result(
+                    audio=audio,
+                    filename=filename,
+                    **kwargs,
+                    response_format=response_format,
+                    timestamp_granularities=granularities,
+                    translate=translate,
+                )
+            else:
+                result = {
+                    "text": await runtime.client.async_transcribe_audio(
+                        audio=audio, filename=filename, **kwargs
+                    )
+                }
         return {"model": model, "language": language, "filename": filename, **result}
 
     return handler
@@ -1446,12 +1518,15 @@ def _handle_list_models(hass: HomeAssistant) -> ServiceHandler:
 
     async def handler(call: ServiceCall) -> GroqServiceResponse:
         _ensure_config_entry_id(call)
-        _entry, runtime = await _runtime_from_call(hass, call)
+        entry, runtime = await _runtime_from_call(hass, call)
         if call.data.get(ATTR_REFRESH):
-            runtime.model_registry = GroqModelRegistry(
-                await runtime.client.async_list_models(),
-                include_built_ins=False,
+            runtime.model_registry.replace_discovered(
+                await runtime.client.async_list_models()
             )
+            if runtime.client.can_update_repairs:
+                async_reconcile_entry_issues(
+                    hass, entry, model_registry=runtime.model_registry
+                )
         return {
             "models": [
                 model.as_dict()

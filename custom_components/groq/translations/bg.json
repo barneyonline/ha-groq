@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Изберете ниво на разсъждение, което моделът поддържа, или премахнете reasoning_effort от разширените опции за заявката."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Формат на разсъждение",
                         "include_reasoning": "Включете разсъждение",
                         "prompt_caching": "Локален кеш за отговори",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Използвайте структурирани изходи",
                         "schema_name": "Име на схема",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Как поддържаните модели на разсъждения разкриват съдържанието на разсъжденията.",
                         "include_reasoning": "Изисква съдържание за мотивиране на поддържани модели, когато не е зададен формат за мотивиране.",
                         "prompt_caching": "Кешира съвпадащи Home Assistant сервизни отговори локално за поддържани модели.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Изисква JSON, който следва конфигурираната схема, когато тази услуга се използва за генериране на данни.",
                         "schema_name": "Кратък идентификатор, изпратен до Groq със схемата.",
                         "schema": "JSON Schema обект, изпратен като response_format.json_schema.schema.",
                         "strict": "Използва Groq ограничено декодиране, когато избраният модел поддържа стриктно структурирани изходи.\nОбектът",
-                        "request_body_options": "JSON е обединен в тялото на заявката за завършване на чат. Използвайте това поле за всяка Groq опция за създаване на тяло за чат, която не е показана като специално поле, включително citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "JSON е обединен в тялото на заявката за завършване на чат. Използвайте това поле за всяка Groq опция за създаване на тяло за чат, която не е показана като специално поле, включително citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "Конфигурацията на сервизния модел Groq е невалидна",
             "description": "Groq услугата {service_name} е конфигурирана да използва модел {model}, но не е известно, че този модел поддържа {feature}. Изберете модел, който поддържа този тип услуга."
+        },
+        "model_terms": {
+            "title": "Прегледайте условията за модела на Groq",
+            "description": "Прегледайте условията за {model} в конзолата на Groq. Ако сте съгласни, приемете ги или изберете друг модел за тази услуга."
+        },
+        "model_permissions": {
+            "title": "Достъпът до модела на Groq е ограничен",
+            "description": "Проверете дали организацията и проектът ви в Groq разрешават използването на {model} или изберете друг модел за тази услуга."
+        },
+        "model_retired": {
+            "title": "Изберете нов модел на Groq",
+            "description": "Groq вече не предлага {model} за този профил. Преконфигурирайте засегнатата услуга. Опитайте Qwen 3.8 за изображения или GPT-OSS за текст. Ако сте използвали Compound, прегледайте отделно настройките за търсене в интернет."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Изберете аудио файл или локален аудио път"
         },
         "audio_too_large": {
-            "message": "Избраното аудио е твърде голямо; максималният размер е {limit_mb} MB"
+            "message": "Избраното аудио е твърде голямо; максималният размер е {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "Отговорите по JSON схема не могат да се комбинират с поточно предаване или инструменти."
+        },
+        "strict_unsupported": {
+            "message": "Изключете строгия режим или изберете съвместим модел."
+        },
+        "strict_schema_invalid": {
+            "message": "За всеки обект задайте false за additionalProperties и включете всички свойства в required."
+        },
+        "image_request_too_large": {
+            "message": "Заявката с изображения не може да надвишава 20 MB заедно с данните в base64, инструкциите и историята. Използвайте по-малки изображения."
+        },
+        "long_recording_format": {
+            "message": "Дългите записи изискват JSON без времеви маркери."
+        },
+        "audio_busy": {
+            "message": "Обработката на аудио е заета. Опитайте отново след края на друга задача."
+        },
+        "schema_required": {
+            "message": "Задайте схема или премахнете strict и schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Дългите записи могат да бъдат до 30 минути."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Изберете ниво на разсъждение, което моделът поддържа, или премахнете reasoning_effort от разширените опции за заявката."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "JSON схема",
+                    "description": "Незадължителна JSON схема за структуриран отговор при съвместими модели."
+                },
+                "schema_name": {
+                    "name": "Име на схемата",
+                    "description": "Име, изпращано до Groq със схемата. Използвайте букви, цифри, долни черти или тирета."
+                },
+                "strict": {
+                    "name": "Строг режим",
+                    "description": "Налага спазването на схемата, ако моделът поддържа строг режим."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Времеви маркери",
                     "description": "Изберете времеви маркери за думи, за сегменти или и за двете. Изисква се подробен JSON."
+                },
+                "long_recording": {
+                    "name": "Дълъг запис",
+                    "description": "Използвайте локалния ffmpeg за записи до 64 MiB и 30 минути. Качването на припокриващи се части може да увеличи потреблението в Groq. Изисква се JSON без времеви маркери."
                 }
             }
         },

@@ -49,6 +49,8 @@ from .const import (
     DEFAULT_RESPONSE_FORMAT,
     DEFAULT_TTS_SPEED,
     FEATURE_TEXT_TO_SPEECH,
+    ORPHEUS_ARABIC_MODEL,
+    TTS_VOICES_BY_MODEL,
     TTS_SAMPLE_RATES,
     UNIQUE_ID,
 )
@@ -63,6 +65,7 @@ from .subentries import has_legacy_tts_config
 from .types import GroqConfigEntry
 from .vocal_directions import (
     normalize_vocal_directions,
+    supports_vocal_directions,
     vocal_directions_validation_error,
 )
 
@@ -86,11 +89,23 @@ _WHITESPACE = re.compile(r"\s+")
 _WORD = re.compile(r"\S+")
 _WAV_FORMAT_PCM = 1
 _WAV_BITS_PER_SAMPLE = 16
+_ENCODED_AUDIO_SIGNATURES = {b"fLaC": "flac", b"OggS": "ogg", b"ID3": "mp3"}
 
 
-def _audio_needs_compatibility_transcode(audio: bytes) -> bool:
-    """Return whether audio bytes should be rewritten for WAV playback."""
-    if not audio.startswith(b"RIFF") or audio[8:12] != b"WAVE":
+def _audio_needs_compatibility_transcode(
+    audio: bytes,
+    output_format: str = ORPHEUS_RESPONSE_FORMAT,
+    sample_rate: int | None = None,
+) -> bool:
+    """Convert recognizable format mismatches and incompatible WAV profiles."""
+    is_wav = audio.startswith(b"RIFF") and audio[8:12] == b"WAVE"
+    if output_format != ORPHEUS_RESPONSE_FORMAT:
+        # Raw mu-law can resemble an MPEG frame sync. Leave unmarked audio alone.
+        for signature, detected_format in _ENCODED_AUDIO_SIGNATURES.items():
+            if audio.startswith(signature):
+                return detected_format != output_format
+        return is_wav
+    if not is_wav:
         return True
 
     offset = 12
@@ -105,10 +120,14 @@ def _audio_needs_compatibility_transcode(audio: bytes) -> bool:
         if chunk_id == b"fmt ":
             if chunk_size < 16:
                 return True
-            audio_format, _channels, _sample_rate, _byte_rate, _block_align, bits = (
+            audio_format, _channels, rate, _byte_rate, _block_align, bits = (
                 struct.unpack_from("<HHIIHH", audio, chunk_start)
             )
-            if audio_format != _WAV_FORMAT_PCM or bits != _WAV_BITS_PER_SAMPLE:
+            if (
+                audio_format != _WAV_FORMAT_PCM
+                or bits != _WAV_BITS_PER_SAMPLE
+                or (sample_rate is not None and rate != sample_rate)
+            ):
                 return True
             has_compatible_format = True
         elif chunk_id == b"data" and has_compatible_format:
@@ -549,8 +568,12 @@ class GroqTTSEntity(TextToSpeechEntity):
         return normalize_audio or enable_long_tts
 
     @property
+    def _model(self) -> Any:
+        return _entry_value(self._config, CONF_MODEL, service_data=self._service_data)
+
+    @property
     def default_language(self) -> str:
-        return "en"
+        return "ar" if self._model == ORPHEUS_ARABIC_MODEL else "en"
 
     @property
     def supported_options(self) -> list[str]:
@@ -611,28 +634,34 @@ class GroqTTSEntity(TextToSpeechEntity):
             speed = DEFAULT_TTS_SPEED
         return {
             CONF_NORMALIZE_AUDIO: normalize_audio,
-            CONF_MODEL: _entry_value(
-                self._config, CONF_MODEL, service_data=self._service_data
-            ),
+            CONF_MODEL: self._model,
             CONF_VOICE: _entry_value(
                 self._config, CONF_VOICE, service_data=self._service_data
             ),
             CONF_RESPONSE_FORMAT: response_format,
             CONF_SAMPLE_RATE: sample_rate,
             CONF_SPEED: speed,
-            CONF_VOCAL_DIRECTIONS: normalize_vocal_directions(
-                _entry_value(
-                    self._config,
-                    CONF_VOCAL_DIRECTIONS,
-                    "",
-                    service_data=self._service_data,
+            CONF_VOCAL_DIRECTIONS: (
+                ""
+                if not supports_vocal_directions(self._model)
+                else normalize_vocal_directions(
+                    _entry_value(
+                        self._config,
+                        CONF_VOCAL_DIRECTIONS,
+                        "",
+                        service_data=self._service_data,
+                    )
                 )
             ),
         }
 
     @property
     def supported_languages(self) -> list[str]:
-        return ["ar", "en"]
+        return (
+            [self.default_language]
+            if self._model in TTS_VOICES_BY_MODEL
+            else ["ar", "en"]
+        )
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -659,33 +688,32 @@ class GroqTTSEntity(TextToSpeechEntity):
             effective_input = str(options.get(CONF_INPUT, message))
             if not effective_input.strip():
                 raise ValueError("TTS input cannot be empty")
-            if CONF_VOCAL_DIRECTIONS in options:
-                vocal_directions = options[CONF_VOCAL_DIRECTIONS]
-                if vocal_directions_validation_error(vocal_directions):
-                    raise ValueError("TTS vocal directions must be a single word")
-            else:
-                vocal_directions = _entry_value(
-                    self._config,
-                    CONF_VOCAL_DIRECTIONS,
-                    "",
-                    service_data=self._service_data,
-                )
-            vocal_directions = normalize_vocal_directions(vocal_directions)
-            if vocal_directions:
-                direction_text = str(vocal_directions).strip()
-                if direction_text:
-                    direction_text = f"[{direction_text}]"
-            else:
-                direction_text = ""
-
-            effective_model = options.get(
-                CONF_MODEL,
-                _entry_value(self._config, CONF_MODEL, service_data=self._service_data),
-            )
+            effective_model = options.get(CONF_MODEL, self._model)
             effective_voice = options.get(
                 CONF_VOICE,
                 _entry_value(self._config, CONF_VOICE, service_data=self._service_data),
             )
+            voices = TTS_VOICES_BY_MODEL.get(effective_model)
+            if voices and effective_voice not in voices:
+                raise ValueError("TTS voice does not match the selected model")
+            direction_text = ""
+            if supports_vocal_directions(effective_model):
+                directions = options.get(
+                    CONF_VOCAL_DIRECTIONS,
+                    _entry_value(
+                        self._config,
+                        CONF_VOCAL_DIRECTIONS,
+                        "",
+                        service_data=self._service_data,
+                    ),
+                )
+                if (
+                    CONF_VOCAL_DIRECTIONS in options
+                    and vocal_directions_validation_error(directions)
+                ):
+                    raise ValueError("TTS vocal directions must be a single word")
+                if direction := normalize_vocal_directions(directions):
+                    direction_text = f"[{direction}]"
             output_format = _normalize_response_format(
                 options.get(
                     CONF_RESPONSE_FORMAT,
@@ -813,7 +841,7 @@ class GroqTTSEntity(TextToSpeechEntity):
                 )
 
             async def convert_audio_chunk(input_bytes: bytes) -> bytes:
-                """Convert one Orpheus WAV chunk to the requested playback profile."""
+                """Convert one Orpheus response to the requested playback profile."""
                 cmd = [
                     "ffmpeg",
                     "-hide_banner",
@@ -882,13 +910,12 @@ class GroqTTSEntity(TextToSpeechEntity):
                 audio_content = await synthesize_chunk(1, speech_requests[0])
                 log_synthesis_phase()
                 postprocess_start = time.monotonic()
-                if (
-                    not needs_ffmpeg
-                    and output_format == ORPHEUS_RESPONSE_FORMAT
-                    and _audio_needs_compatibility_transcode(audio_content)
+                if not needs_ffmpeg and _audio_needs_compatibility_transcode(
+                    audio_content, output_format, sample_rate
                 ):
                     _LOGGER.debug(
-                        "Rewriting Groq WAV audio for media player compatibility"
+                        "Converting Groq audio to the requested %s playback profile",
+                        output_format,
                     )
                     needs_ffmpeg = True
                     await self._async_check_ffmpeg(

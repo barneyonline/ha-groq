@@ -30,6 +30,7 @@ from custom_components.groq.const import (
     VOCAL_DIRECTION_NONE,
 )
 from custom_components.groq.errors import GroqApiError
+from custom_components.groq.model_registry import GroqModelRegistry, model_from_api
 from custom_components.groq.tts import (
     FFMPEG_DEFAULT_SAMPLE_RATES,
     GroqTTSEntity,
@@ -142,7 +143,7 @@ class DummyClient:
                 "protect_free_tier": request.protect_free_tier,
             }
         )
-        return PCM_WAV_BYTES
+        return b"ID3" if request.response_format == "mp3" else PCM_WAV_BYTES
 
 
 def _selector_config(schema, field):
@@ -371,7 +372,7 @@ def test_tts_entity_properties_use_options_over_data():
     assert entity.default_options["normalize_audio"] is True
     assert entity.default_options["response_format"] == "mp3"
     assert entity.default_options["vocal_directions"] == ""
-    assert entity.supported_languages == ["ar", "en"]
+    assert entity.supported_languages == ["en"]
     assert entity.device_info.model == ORPHEUS_ENGLISH_MODEL
     assert entity.device_info.name == ORPHEUS_ENGLISH_MODEL
     assert entity.has_entity_name is True
@@ -633,7 +634,7 @@ async def test_tts_normalizes_service_response_format_text(monkeypatch):
 
     assert await entity.async_get_tts_audio(
         "Hello", "en", options={"response_format": " MP3 "}
-    ) == ("mp3", PCM_WAV_BYTES)
+    ) == ("mp3", b"ID3")
     assert client.calls[0]["response_format"] == "mp3"
 
 
@@ -1000,7 +1001,7 @@ async def test_tts_normalized_preflight_is_separate_from_conversion_cache(
 
     assert await entity.async_get_tts_audio(
         "Plain", "en", options={"response_format": "mp3"}
-    ) == ("mp3", PCM_WAV_BYTES)
+    ) == ("mp3", b"ID3")
     assert await entity.async_get_tts_audio(
         "Normalized",
         "en",
@@ -2010,6 +2011,7 @@ async def test_text_to_speech_subentry_flow_clears_voice_when_model_changes(
         {
             "name": "Kitchen TTS",
             "model": ORPHEUS_ARABIC_MODEL,
+            "vocal_directions": "previous english direction",
             "voice": ORPHEUS_ENGLISH_VOICE,
         }
     )
@@ -2471,7 +2473,7 @@ async def test_text_generation_subentry_flow_stores_llm_hass_api(hass, monkeypat
     assert form["data_schema"](
         {
             "name": "Text Service",
-            "model": "llama-3.1-8b-instant",
+            "model": "qwen/qwen3.8-27b",
             CONF_LLM_HASS_API: ["assist", "homeassistant"],
         }
     )[CONF_LLM_HASS_API] == ["assist", "homeassistant"]
@@ -2479,7 +2481,7 @@ async def test_text_generation_subentry_flow_stores_llm_hass_api(hass, monkeypat
     result = await flow.async_step_text_generation(
         {
             "name": "Text Service",
-            "model": "llama-3.1-8b-instant",
+            "model": "qwen/qwen3.8-27b",
             CONF_LLM_HASS_API: ["assist", "homeassistant"],
         }
     )
@@ -2506,12 +2508,12 @@ async def test_text_generation_setup_survives_unavailable_llm_api_registry(
 
     assert form["type"] == "form"
     user_input = form["data_schema"](
-        {"name": "Text Service", "model": "llama-3.1-8b-instant"}
+        {"name": "Text Service", "model": "qwen/qwen3.8-27b"}
     )
     assert not user_input.get(CONF_LLM_HASS_API)
     result = await flow.async_step_text_generation(user_input)
     assert result["type"] == "create_entry"
-    assert result["data"]["model"] == "llama-3.1-8b-instant"
+    assert result["data"]["model"] == "qwen/qwen3.8-27b"
     assert CONF_LLM_HASS_API not in result["data"]
 
 
@@ -2523,7 +2525,7 @@ async def test_text_generation_subentry_flow_omits_empty_llm_hass_api(monkeypatc
     result = await flow.async_step_text_generation(
         {
             "name": "Text Service",
-            "model": "llama-3.1-8b-instant",
+            "model": "qwen/qwen3.8-27b",
             CONF_LLM_HASS_API: [],
         }
     )
@@ -2628,6 +2630,10 @@ async def test_text_generation_reconfigure_strips_unsupported_hidden_options(
     monkeypatch.setattr(flow, "_get_entry", lambda: entry)
     monkeypatch.setattr(flow, "_get_reconfigure_subentry", lambda: subentry)
 
+    # Exercise a legacy model returned on an enterprise account.
+    flow._model_registry_cache[""] = GroqModelRegistry(
+        [model_from_api({"id": "llama-3.1-8b-instant"})], include_built_ins=False
+    )
     result = await flow.async_step_reconfigure(
         {
             "name": "Updated Text",
@@ -2927,3 +2933,21 @@ async def test_options_flow_rejects_duplicate_api_key(monkeypatch):
 
     assert result["type"] == "form"
     assert result["errors"] == {"base": "duplicate_api_key"}
+
+
+@pytest.mark.asyncio
+async def test_arabic_only_account_offers_matching_voices(monkeypatch):
+    flow = config_flow.GroqServiceSubentryFlow()
+    flow.handler = ("entry-id", FEATURE_TEXT_TO_SPEECH)
+    _patch_flow_common(monkeypatch, flow)
+
+    async def arabic_models(feature):
+        return [ORPHEUS_ARABIC_MODEL], None
+
+    monkeypatch.setattr(flow, "_model_options", arabic_models)
+    monkeypatch.setattr(config_flow.shutil, "which", lambda name: None)
+    result = await flow.async_step_user()
+    data = result["data_schema"]({})
+    assert data["model"] == ORPHEUS_ARABIC_MODEL
+    assert data["voice"] in config_flow.voice_options_for_model(ORPHEUS_ARABIC_MODEL)
+    assert "vocal_directions" not in data

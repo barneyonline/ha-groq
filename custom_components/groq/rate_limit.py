@@ -6,7 +6,7 @@ import math
 import re
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from .errors import GroqRateLimitExceeded, safe_error_payload
@@ -23,6 +23,12 @@ class GroqRateLimitInfo:
     remaining_tokens: str | None = None
     reset_requests: str | None = None
     reset_tokens: str | None = None
+    limit_input_tokens: str | None = None
+    remaining_input_tokens: str | None = None
+    reset_input_tokens: str | None = None
+    limit_output_tokens: str | None = None
+    remaining_output_tokens: str | None = None
+    reset_output_tokens: str | None = None
 
     @classmethod
     def from_headers(cls, headers: Mapping[str, str]) -> GroqRateLimitInfo:
@@ -36,19 +42,17 @@ class GroqRateLimitInfo:
             remaining_tokens=lowered.get("x-ratelimit-remaining-tokens"),
             reset_requests=lowered.get("x-ratelimit-reset-requests"),
             reset_tokens=lowered.get("x-ratelimit-reset-tokens"),
+            limit_input_tokens=lowered.get("x-ratelimit-limit-input-tokens"),
+            remaining_input_tokens=lowered.get("x-ratelimit-remaining-input-tokens"),
+            reset_input_tokens=lowered.get("x-ratelimit-reset-input-tokens"),
+            limit_output_tokens=lowered.get("x-ratelimit-limit-output-tokens"),
+            remaining_output_tokens=lowered.get("x-ratelimit-remaining-output-tokens"),
+            reset_output_tokens=lowered.get("x-ratelimit-reset-output-tokens"),
         )
 
     def as_dict(self) -> dict[str, str | None]:
         """Return a JSON-serializable representation."""
-        return {
-            "retry_after": self.retry_after,
-            "limit_requests": self.limit_requests,
-            "limit_tokens": self.limit_tokens,
-            "remaining_requests": self.remaining_requests,
-            "remaining_tokens": self.remaining_tokens,
-            "reset_requests": self.reset_requests,
-            "reset_tokens": self.reset_tokens,
-        }
+        return asdict(self)
 
     def error_message(self) -> str:
         """Return a user-facing rate-limit message."""
@@ -69,6 +73,43 @@ class GroqRateLimiter:
     def __init__(self) -> None:
         """Initialize tracked local guard state."""
         self._blocked_until: dict[str, float] = {}
+        self._latest: GroqRateLimitInfo | None = None
+        self._rejections: dict[str, int] = {}
+
+    def record_rejection(self, payload: object) -> None:
+        """Count only known dimensions. Never retain provider error text."""
+        error = payload.get("error") if isinstance(payload, dict) else None
+        details = ""
+        if isinstance(error, dict):
+            details = " ".join(
+                value[:1024].lower().replace("_", " ")
+                for key in ("code", "message")
+                if isinstance(value := error.get(key), str)
+            )
+        dimension = "other"
+        if re.search(r"\b(itpm|input tokens per minute)\b", details):
+            dimension = "input_tokens_per_minute"
+        elif re.search(r"\b(otpm|output tokens per minute)\b", details):
+            dimension = "output_tokens_per_minute"
+        self._rejections[dimension] = self._rejections.get(dimension, 0) + 1
+
+    def diagnostics(self) -> dict[str, Any]:
+        """Expose bounded counters and numeric quota metadata only."""
+        latest = self._latest.as_dict() if self._latest else {}
+        return {
+            "rejections_since_setup": dict(self._rejections),
+            "last_response_limits": {
+                key: value
+                for key, value in latest.items()
+                if value
+                and len(value) <= 32
+                and (
+                    _duration_seconds(value) is not None
+                    if key.startswith("reset_") or key == "retry_after"
+                    else re.fullmatch(r"[0-9]+", value)
+                )
+            },
+        }
 
     @staticmethod
     def from_headers(headers: Mapping[str, str]) -> GroqRateLimitInfo:
@@ -113,9 +154,11 @@ class GroqRateLimiter:
         headers: Mapping[str, str],
     ) -> None:
         """Update local guard state from Groq rate-limit headers for one service."""
+        info = GroqRateLimitInfo.from_headers(headers)
+        if any(key.lower().startswith("x-ratelimit-") for key in headers):
+            self._latest = info
         if not guard_key:
             return
-        info = GroqRateLimitInfo.from_headers(headers)
         delay = _guard_delay_seconds(info)
         if delay is None:
             return
@@ -133,6 +176,8 @@ def _guard_delay_seconds(info: GroqRateLimitInfo) -> int | None:
         for remaining, reset in (
             (info.remaining_requests, info.reset_requests),
             (info.remaining_tokens, info.reset_tokens),
+            (info.remaining_input_tokens, info.reset_input_tokens),
+            (info.remaining_output_tokens, info.reset_output_tokens),
         )
         if remaining == "0"
     ]

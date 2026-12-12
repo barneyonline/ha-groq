@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Časové značky",
                     "description": "Vyberte časové značky pre slová, úseky alebo oboje. Vyžaduje sa rozšírený JSON."
+                },
+                "long_recording": {
+                    "name": "Dlhá nahrávka",
+                    "description": "Použite lokálny ffmpeg na nahrávky s veľkosťou do 64 MiB a dĺžkou do 30 minút. Odoslanie prekrývajúcich sa úsekov môže zvýšiť spotrebu služby Groq. Vyžaduje sa JSON bez časových značiek."
                 }
             }
         }

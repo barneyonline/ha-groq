@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Zaman damgaları",
                     "description": "Sözcükler, bölümler veya her ikisi için zaman damgalarını seçin. Ayrıntılı JSON gereklidir."
+                },
+                "long_recording": {
+                    "name": "Uzun kayıt",
+                    "description": "En fazla 64 MiB boyutunda ve 30 dakika uzunluğundaki kayıtlar için yerel ffmpeg kullanın. Örtüşen bölümlerin yüklenmesi Groq kullanımını artırabilir. Zaman damgası içermeyen JSON gerekir."
                 }
             }
         }

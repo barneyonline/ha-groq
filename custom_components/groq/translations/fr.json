@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Choisissez un niveau de raisonnement pris en charge par le modèle ou retirez reasoning_effort des options avancées de la requête."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Format de raisonnement",
                         "include_reasoning": "Inclure le raisonnement",
                         "prompt_caching": "Cache de réponses local",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Utiliser des sorties structurées",
                         "schema_name": "Nom du schéma",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Comment les modèles de raisonnement pris en charge exposent le contenu du raisonnement.",
                         "include_reasoning": "Demande du contenu de raisonnement sur les modèles pris en charge lorsqu'aucun format de raisonnement n'est défini.",
                         "prompt_caching": "Met en cache localement les réponses du service Home Assistant pour les modèles pris en charge.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Demande JSON qui suit le schéma configuré lorsque ce service est utilisé pour la génération de données.",
                         "schema_name": "Un identifiant court envoyé à Groq avec le schéma.",
                         "schema": "Objet JSON Schema envoyé en tant que response_format.json_schema.schema.",
                         "strict": "Utilise le décodage contraint Groq lorsque le modèle sélectionné prend en charge les sorties structurées strictes.",
-                        "request_body_options": "Objet JSON fusionné dans le corps de la demande de fin de discussion. Utilisez ce champ pour chaque option de corps de création de chat Groq non affichée comme champ dédié, y compris citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "Objet JSON fusionné dans le corps de la demande de fin de discussion. Utilisez ce champ pour chaque option de corps de création de chat Groq non affichée comme champ dédié, y compris citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "La configuration du modèle de service Groq n'est pas valide",
             "description": "Le service Groq {service_name} est configuré pour utiliser le modèle {model}, mais ce modèle n'est pas connu pour prendre en charge {feature}. Sélectionnez un modèle qui prend en charge ce type de service."
+        },
+        "model_terms": {
+            "title": "Vérifiez les conditions du modèle Groq",
+            "description": "Consultez les conditions d’utilisation de {model} dans la console Groq. Acceptez-les si elles vous conviennent ou choisissez un autre modèle pour ce service."
+        },
+        "model_permissions": {
+            "title": "L’accès au modèle Groq est restreint",
+            "description": "Vérifiez que votre organisation et votre projet Groq autorisent tous deux l’utilisation de {model} ou choisissez un autre modèle pour ce service."
+        },
+        "model_retired": {
+            "title": "Choisissez un modèle Groq de remplacement",
+            "description": "Groq ne propose plus {model} pour ce compte. Reconfigurez le service concerné. Essayez Qwen 3.8 pour les images ou GPT-OSS pour le texte. Si vous utilisiez Compound, vérifiez séparément les paramètres de recherche sur le Web."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Sélectionnez un fichier audio ou un chemin audio local"
         },
         "audio_too_large": {
-            "message": "L'audio sélectionné est trop volumineux ; la taille maximale est {limit_mb} MB"
+            "message": "L'audio sélectionné est trop volumineux ; la taille maximale est {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "Les réponses conformes à un schéma JSON sont incompatibles avec la diffusion en continu et les outils."
+        },
+        "strict_unsupported": {
+            "message": "Désactivez le mode strict ou choisissez un modèle compatible."
+        },
+        "strict_schema_invalid": {
+            "message": "Pour chaque objet, définissez additionalProperties sur false et indiquez toutes les propriétés dans required."
+        },
+        "image_request_too_large": {
+            "message": "Les requêtes avec images ne doivent pas dépasser 20 Mo, données en base64, consignes et historique compris. Utilisez des images plus petites."
+        },
+        "long_recording_format": {
+            "message": "Les enregistrements longs nécessitent le format JSON sans horodatage."
+        },
+        "audio_busy": {
+            "message": "Le traitement audio est saturé. Réessayez à la fin d’une autre tâche."
+        },
+        "schema_required": {
+            "message": "Fournissez un schéma ou retirez strict et schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Les enregistrements longs sont limités à 30 minutes."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Choisissez un niveau de raisonnement pris en charge par le modèle ou retirez reasoning_effort des options avancées de la requête."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "Schéma JSON",
+                    "description": "Schéma JSON facultatif pour obtenir une réponse structurée avec les modèles compatibles."
+                },
+                "schema_name": {
+                    "name": "Nom du schéma",
+                    "description": "Nom envoyé à Groq avec le schéma. Utilisez des lettres, des chiffres, des traits de soulignement ou des traits d’union."
+                },
+                "strict": {
+                    "name": "Mode strict",
+                    "description": "Impose le respect du schéma si le modèle prend en charge le mode strict."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Horodatages",
                     "description": "Sélectionnez les horodatages par mot, par segment ou les deux. Le format JSON détaillé est requis."
+                },
+                "long_recording": {
+                    "name": "Enregistrement long",
+                    "description": "Utilisez ffmpeg en local pour les enregistrements de 64 Mio et 30 minutes maximum. L’envoi de segments qui se chevauchent peut augmenter la consommation sur Groq. Le format JSON sans horodatage est requis."
                 }
             }
         },

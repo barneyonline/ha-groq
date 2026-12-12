@@ -82,6 +82,10 @@
                 "timestamp_granularities": {
                     "name": "Cap masa",
                     "description": "Pilih cap masa bagi setiap perkataan, segmen atau kedua-duanya. JSON terperinci diperlukan."
+                },
+                "long_recording": {
+                    "name": "Rakaman panjang",
+                    "description": "Gunakan ffmpeg secara setempat untuk rakaman sehingga 64 MiB dan 30 minit. Memuat naik bahagian yang bertindih boleh meningkatkan penggunaan Groq. Memerlukan JSON tanpa cap masa."
                 }
             }
         }

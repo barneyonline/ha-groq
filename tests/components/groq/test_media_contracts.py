@@ -30,7 +30,9 @@ pytestmark = pytest.mark.asyncio
     "rate,channels,bits",
     [(8000, 1, 8), (16000, 1, 16), (22000, 2, 24), (48000, 2, 32)],
 )
-async def test_stt_wav_preserves_stream_frames_and_metadata(rate, channels, bits):
+async def test_stt_wav_preserves_stream_frames_and_metadata(
+    rate, channels, bits, monkeypatch
+):
     frames = bytes(range(24)) * 4
     client = Mock(async_transcribe_audio=AsyncMock(return_value="Recognized"))
     entity = GroqSTTEntity(DummyEntry(), {"model": "whisper-large-v3"}, client)
@@ -41,17 +43,17 @@ async def test_stt_wav_preserves_stream_frames_and_metadata(rate, channels, bits
         yield frames[5:37]
         yield frames[37:]
 
-    result = await entity.async_process_audio_stream(
-        stt.SpeechMetadata(
-            language="en-US",
-            format=stt.AudioFormats.WAV,
-            codec=stt.AudioCodecs.PCM,
-            bit_rate=stt.AudioBitRates(bits),
-            sample_rate=stt.AudioSampleRates(rate),
-            channel=stt.AudioChannels(channels),
-        ),
-        stream(),
+    limit = len(frames) + 44
+    monkeypatch.setattr("custom_components.groq.stt.MAX_STT_AUDIO_BYTES", limit)
+    metadata = stt.SpeechMetadata(
+        language="en-US",
+        format=stt.AudioFormats.WAV,
+        codec=stt.AudioCodecs.PCM,
+        bit_rate=stt.AudioBitRates(bits),
+        sample_rate=stt.AudioSampleRates(rate),
+        channel=stt.AudioChannels(channels),
     )
+    result = await entity.async_process_audio_stream(metadata, stream())
     assert result.result is stt.SpeechResultState.SUCCESS
     uploaded = client.async_transcribe_audio.call_args.kwargs
     assert uploaded["filename"] == "audio.wav"
@@ -62,6 +64,11 @@ async def test_stt_wav_preserves_stream_frames_and_metadata(rate, channels, bits
         assert audio.getsampwidth() == bits // 8
         assert audio.getnframes() == len(frames) // (channels * bits // 8)
         assert audio.readframes(audio.getnframes()) == frames
+
+    monkeypatch.setattr("custom_components.groq.stt.MAX_STT_AUDIO_BYTES", limit - 1)
+    rejected = await entity.async_process_audio_stream(metadata, stream())
+    assert rejected.result is stt.SpeechResultState.ERROR
+    client.async_transcribe_audio.assert_awaited_once()
 
 
 async def test_stt_ogg_passes_container_through_unchanged():

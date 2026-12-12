@@ -22,12 +22,14 @@
 
 ## Key features
 
-- **Assist conversations:** Streaming replies, Home Assistant tools and optional browser search with citations. Each Assist or AI Task request shares a four-image, 20 MiB attachment limit across the current input and retained history. Each tool round accepts up to 64 Home Assistant calls. Up to eight calls run at a time across all Assist and AI Task turns on a Groq account entry.
+- **Assist conversations:** Streaming replies, Home Assistant tools and optional browser search with citations. Qwen 3.8 accepts three images across the current input and retained history. Image requests have a 20 MB limit including encoding and text. Each tool round accepts up to 64 Home Assistant calls. Up to eight calls run at a time across all Assist and AI Task turns on a Groq account entry.
 - **AI Tasks and automations:** Generate text and validated structured output.
-- **Speech recognition:** Voice pipelines, recorded-audio transcription and translation into English.
-- **Text-to-speech:** Orpheus voices, playback options and optional Long TTS.
-- **Image recognition:** Analyze camera and media images, and extract text.
+- **Speech recognition:** Voice pipelines, recorded-audio transcription with optional [long recording support](docs/user-guide.md#long-recordings) and translation into English.
+- **Text-to-speech:** English and Saudi Arabic Orpheus voices, model-specific language and playback options and optional Long TTS.
+- **Image recognition:** Analyze camera and media images, extract text or return [structured camera results](docs/user-guide.md#structured-camera-analysis) for automations.
 - **Usage and diagnostics:** Optional token and response-time sensors, local caching and per-service rate-limit protection. Matching text and vision cache misses can share an in-flight request. Large cache operations wait for executor capacity.
+
+Check [Repairs and model replacements](docs/user-guide.md#choosing-a-replacement-model) if you previously used Compound or a retired model. The integration keeps your saved choices. [Rate-limit diagnostics](docs/user-guide.md#rate-limit-diagnostics) distinguish input and output throttling when Groq identifies the limit. Direct audio uploads are limited to 25 MB. Install ffmpeg for long recordings or to convert unexpected WAV responses.
 
 ## Voice languages
 

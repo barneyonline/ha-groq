@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Valitse mallin tukema päättelytaso tai poista reasoning_effort pyynnön lisäasetuksista."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Päättelymuoto",
                         "include_reasoning": "Sisällytä perustelut",
                         "prompt_caching": "Paikallinen vastausvälimuisti",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Käytä strukturoituja lähtöjä",
                         "schema_name": "Kaavion nimi",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Kuinka tuetut päättelymallit paljastavat päättelyn sisällön.",
                         "include_reasoning": "Pyytää päättelysisältöä tuetuista malleista, kun päättelymuotoa ei ole asetettu.",
                         "prompt_caching": "Välimuistit, jotka vastaavat Home Assistant-palveluvastauksia paikallisesti tuetuille malleille.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "Pyytää JSON, joka noudattaa määritettyä skeemaa, kun tätä palvelua käytetään tietojen luomiseen.",
                         "schema_name": "Lyhyt tunniste, joka on lähetetty numeroon Groq skeeman kanssa.",
                         "schema": "JSON Schema-objekti lähetetään muodossa response_format.json_schema.schema.",
                         "strict": "Käyttää Groq-rajoitettua dekoodausta, kun valittu malli tukee tiukkoja strukturoituja lähtöjä.",
-                        "request_body_options": "JSON-objekti yhdistetty keskustelun viimeistelypyynnön runkoon. Käytä tätä kenttää jokaiseen Groq-keskustelujen luomisvaihtoehdolle, jota ei näytetä erillisenä kenttänä, mukaan lukien citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "JSON-objekti yhdistetty keskustelun viimeistelypyynnön runkoon. Käytä tätä kenttää jokaiseen Groq-keskustelujen luomisvaihtoehdolle, jota ei näytetä erillisenä kenttänä, mukaan lukien citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "Groq-palvelumallin määritys on virheellinen",
             "description": "Groq-palvelu {service_name} on määritetty käyttämään mallia {model}, mutta tämän mallin ei tiedetä tukevan {feature}:tä. Valitse malli, joka tukee tätä palvelutyyppiä."
+        },
+        "model_terms": {
+            "title": "Tarkista Groq-mallin käyttöehdot",
+            "description": "Lue mallin {model} käyttöehdot Groq-konsolissa. Hyväksy ne, jos suostut ehtoihin, tai valitse palvelulle toinen malli."
+        },
+        "model_permissions": {
+            "title": "Groq-mallin käyttöä on rajoitettu",
+            "description": "Tarkista, sallivatko sekä organisaatiosi että projektisi Groqissa mallin {model} käytön, tai valitse palvelulle toinen malli."
+        },
+        "model_retired": {
+            "title": "Valitse korvaava Groq-malli",
+            "description": "Groq ei enää tarjoa mallia {model} tälle tilille. Määritä kyseinen palvelu uudelleen. Kokeile kuville mallia Qwen 3.8 tai tekstille mallia GPT-OSS. Jos käytit Compoundia, tarkista verkkohaun asetukset erikseen."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Valitse äänitiedosto tai paikallinen äänipolku"
         },
         "audio_too_large": {
-            "message": "Valittu ääni on liian suuri; enimmäiskoko on {limit_mb} MB"
+            "message": "Valittu ääni on liian suuri; enimmäiskoko on {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "JSON-skeeman mukaista vastausta ei voi yhdistää suoratoistoon tai työkaluihin."
+        },
+        "strict_unsupported": {
+            "message": "Poista tiukka tila käytöstä tai valitse yhteensopiva malli."
+        },
+        "strict_schema_invalid": {
+            "message": "Aseta jokaisen objektin additionalProperties-kentän arvoksi false ja lisää kaikki ominaisuudet required-luetteloon."
+        },
+        "image_request_too_large": {
+            "message": "Kuvia sisältävän pyynnön koko saa olla enintään 20 Mt mukaan lukien base64-tiedot, ohjeet ja historia. Käytä pienempiä kuvia."
+        },
+        "long_recording_format": {
+            "message": "Pitkät tallenteet edellyttävät JSON-muotoa ilman aikaleimoja."
+        },
+        "audio_busy": {
+            "message": "Äänenkäsittely on varattu. Yritä uudelleen toisen työn valmistuttua."
+        },
+        "schema_required": {
+            "message": "Anna skeema tai poista strict ja schema_name."
+        },
+        "long_recording_duration": {
+            "message": "Pitkät tallenteet saavat kestää enintään 30 minuuttia."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Valitse mallin tukema päättelytaso tai poista reasoning_effort pyynnön lisäasetuksista."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "JSON-skeema",
+                    "description": "Valinnainen JSON-skeema yhteensopivien mallien rakenteisia vastauksia varten."
+                },
+                "schema_name": {
+                    "name": "Skeeman nimi",
+                    "description": "Groqille skeeman mukana lähetettävä nimi. Käytä kirjaimia, numeroita, alaviivoja tai yhdysmerkkejä."
+                },
+                "strict": {
+                    "name": "Tiukka tila",
+                    "description": "Edellytä skeeman tarkkaa noudattamista, jos malli tukee tiukkaa tilaa."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Aikaleimat",
                     "description": "Valitse sanojen, jaksojen tai molempien aikaleimat. Edellyttää yksityiskohtaista JSON-muotoa."
+                },
+                "long_recording": {
+                    "name": "Pitkä tallenne",
+                    "description": "Käytä paikallista ffmpeg-ohjelmaa enintään 64 MiB:n kokoisille ja 30 minuutin pituisille tallenteille. Päällekkäisten osien lähettäminen voi lisätä Groqin käyttöä. Edellyttää JSON-muotoa ilman aikaleimoja."
                 }
             }
         },

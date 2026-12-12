@@ -67,7 +67,8 @@
             "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
             "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
             "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output."
+            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
+            "invalid_reasoning_effort": "Válassz a modell által támogatott gondolkodási szintet, vagy távolítsd el a reasoning_effort paramétert a kérés speciális beállításaiból."
         }
     },
     "options": {
@@ -131,7 +132,6 @@
                         "reasoning_format": "Indoklás formátuma",
                         "include_reasoning": "Tartalmazza az érvelést",
                         "prompt_caching": "Helyi válaszgyorsítótár",
-                        "compound_builtin_tools": "Compound built-in tools",
                         "structured_outputs": "Strukturált kimenetek használata",
                         "schema_name": "Sémanév",
                         "schema": "JSON schema",
@@ -150,12 +150,11 @@
                         "reasoning_format": "Hogyan mutatják be a támogatott érvelési modellek érvelési tartalmat.",
                         "include_reasoning": "Indoklási tartalmat kér a támogatott modelleken, ha nincs beállítva érvelési formátum.",
                         "prompt_caching": "Gyorsítótárak a Home Assistant szolgáltatás válaszainak helyileg a támogatott modellekhez.",
-                        "compound_builtin_tools": "Allows selected Groq server-side tools for Compound models. Leave empty to block built-in web browsing, website visits, browser automation, code execution, and Wolfram Alpha.",
                         "structured_outputs": "JSON kódot kér, amely követi a konfigurált sémát, amikor ezt a szolgáltatást adatgenerálásra használják.",
                         "schema_name": "A sémával együtt a Groq számára elküldött rövid azonosító.",
                         "schema": "JSON Schema objektum elküldve response_format.json_schema.sémaként.",
                         "strict": "Groq korlátozott dekódolást használ, ha a kiválasztott modell támogatja a szigorú strukturált kimeneteket.",
-                        "request_body_options": "A JSON objektum beolvasztva a csevegés befejezését kérő törzsbe. Használja ezt a mezőt minden olyan Groq csevegés-létrehozási opcióhoz, amely nem jelenik meg dedikált mezőként, ideértve a citation_options, compound_custom, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
+                        "request_body_options": "A JSON objektum beolvasztva a csevegés befejezését kérő törzsbe. Használja ezt a mezőt minden olyan Groq csevegés-létrehozási opcióhoz, amely nem jelenik meg dedikált mezőként, ideértve a citation_options, disable_tool_validation, documents, exclude_domains, frequency_penalty, function_call, functions, include_domains, logit_bias, logprobs, max_tokens, metadata, n, parallel_tool_calls, presence_penalty, response_format, search_settings, store, stream_options, tool_choice, tools, top_logprobs, and user.",
                         "browser_search": "Allow GPT-OSS to search and browse public websites. Cannot be used with structured output. Search requests bypass the local response cache."
                     }
                 }
@@ -323,6 +322,18 @@
         "model_configuration": {
             "title": "A Groq szolgáltatásmodell konfigurációja érvénytelen",
             "description": "A Groq {service_name} szolgáltatás a {model} modell használatára van konfigurálva, de ez a modell nem támogatja a {feature}-t. Válasszon egy olyan modellt, amely támogatja ezt a szolgáltatástípust."
+        },
+        "model_terms": {
+            "title": "A Groq-modell feltételeinek áttekintése",
+            "description": "Olvasd el a(z) {model} használati feltételeit a Groq konzolján. Ha egyetértesz velük, fogadd el őket, vagy válassz másik modellt ehhez a szolgáltatáshoz."
+        },
+        "model_permissions": {
+            "title": "A Groq-modellhez való hozzáférés korlátozott",
+            "description": "Ellenőrizd, hogy a Groq szervezeted és projekted is engedélyezi-e a(z) {model} használatát, vagy válassz másik modellt ehhez a szolgáltatáshoz."
+        },
+        "model_retired": {
+            "title": "Válassz másik Groq-modellt",
+            "description": "A Groq már nem kínálja a(z) {model} modellt ehhez a fiókhoz. Állítsd be újra az érintett szolgáltatást. Képekhez próbáld ki a Qwen 3.8, szövegekhez a GPT-OSS modellt. Ha a Compoundot használtad, külön ellenőrizd a webes keresés beállításait."
         }
     },
     "exceptions": {
@@ -411,7 +422,7 @@
             "message": "Válasszon ki egy hangfájlt vagy helyi hangútvonalat"
         },
         "audio_too_large": {
-            "message": "A kiválasztott hang túl nagy; a maximális méret {limit_mb} MB"
+            "message": "A kiválasztott hang túl nagy; a maximális méret {limit}"
         },
         "request_invalid": {
             "message": "{message}"
@@ -478,6 +489,33 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "structured_incompatible": {
+            "message": "A JSON-séma szerinti válasz nem használható adatfolyamként vagy eszközökkel együtt."
+        },
+        "strict_unsupported": {
+            "message": "Kapcsolja ki a szigorú módot, vagy válasszon kompatibilis modellt."
+        },
+        "strict_schema_invalid": {
+            "message": "Minden objektumnál állítsa az additionalProperties értékét false értékre, és sorolja fel az összes tulajdonságot a required listában."
+        },
+        "image_request_too_large": {
+            "message": "A képeket tartalmazó kérés a base64-adatokkal, az utasításokkal és az előzményekkel együtt legfeljebb 20 MB lehet. Használjon kisebb képeket."
+        },
+        "long_recording_format": {
+            "message": "Hosszú felvételekhez időbélyegek nélküli JSON-formátum szükséges."
+        },
+        "audio_busy": {
+            "message": "A hangfeldolgozás foglalt. Próbálja újra egy másik feladat befejezése után."
+        },
+        "schema_required": {
+            "message": "Adjon meg egy sémát, vagy távolítsa el a strict és a schema_name mezőt."
+        },
+        "long_recording_duration": {
+            "message": "A hosszú felvételek legfeljebb 30 percesek lehetnek."
+        },
+        "invalid_reasoning_effort": {
+            "message": "Válassz a modell által támogatott gondolkodási szintet, vagy távolítsd el a reasoning_effort paramétert a kérés speciális beállításaiból."
         }
     },
     "services": {
@@ -680,6 +718,18 @@
                 "model": {
                     "name": "Model",
                     "description": "Optional Groq vision model override. Choose a known compatible model from the dropdown, or enter a newer Groq vision model ID manually if Groq adds one before this integration is updated. Leave empty to use the selected service model."
+                },
+                "schema": {
+                    "name": "JSON-séma",
+                    "description": "Opcionális JSON-séma a kompatibilis modellek strukturált válaszaihoz."
+                },
+                "schema_name": {
+                    "name": "Séma neve",
+                    "description": "A sémával együtt a Groqnak küldött név. Betűket, számokat, aláhúzásjeleket vagy kötőjeleket használjon."
+                },
+                "strict": {
+                    "name": "Szigorú mód",
+                    "description": "Megköveteli a séma pontos betartását, ha a modell támogatja a szigorú módot."
                 }
             }
         },
@@ -760,6 +810,10 @@
                 "timestamp_granularities": {
                     "name": "Időbélyegek",
                     "description": "Válasszon szavankénti, szakaszonkénti vagy mindkét típusú időbélyeget. Ehhez részletes JSON szükséges."
+                },
+                "long_recording": {
+                    "name": "Hosszú felvétel",
+                    "description": "A legfeljebb 64 MiB méretű és 30 perces felvételek feldolgozása helyben, az ffmpeg segítségével. Az átfedő részek feltöltése növelheti a Groq használatát. Időbélyegek nélküli JSON szükséges."
                 }
             }
         },

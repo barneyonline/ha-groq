@@ -35,9 +35,9 @@ from .const import CONF_SUBENTRY_ID
 from .entity import service_device_info
 from .errors import GroqApiError, translated_error
 from .feature_registry import GroqFeature
-from .model_registry import GroqCapability, GroqModelRegistry
+from .model_registry import GroqCapability, GroqModelRegistry, supports_strict_outputs
 from .runtime import async_get_runtime
-from .structured import validate_json_schema_data
+from .structured import strict_schema_compatible, validate_json_schema_data
 from .text_generation import (
     compound_builtin_tools_error_message,
     request_body_options_error_message,
@@ -523,7 +523,7 @@ class GroqAITaskEntity(AITaskEntity):
                     task, instructions, chat_log, history_cache
                 ),
                 strict=(
-                    True
+                    supports_strict_outputs(model) and strict_schema_compatible(schema)
                     if task.structure is not None
                     else service_strict(self._config_entry, self._service_data)
                 ),
