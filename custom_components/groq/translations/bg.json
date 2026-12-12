@@ -183,7 +183,7 @@
                         "model": "Модел",
                         "language": "Език",
                         "prompt": "Речник и контекст",
-                        "protect_free_tier": "Безплатна защита"
+                        "protect_free_tier": "Защита на безплатния план"
                     },
                     "data_description": {
                         "name": "Удобно име за този екземпляр на услугата за преобразуване на реч в текст.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Транскрибиране на аудио",
+            "description": "Транскрибира аудиофайл чрез настроена услуга на Groq за преобразуване на реч в текст.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Акаунт в Groq",
+                    "description": "Изберете акаунт в Groq. Пропуснете полето, ако е настроен само един акаунт."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Услуга на Groq",
+                    "description": "Изберете настроена услуга за преобразуване на реч в текст. Когато интеграцията е активна, Home Assistant показва заредените услуги на Groq в падащия списък."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Аудиофайл",
+                    "description": "Изберете аудиофайл от медийната библиотека на Home Assistant. Пропуснете полето, ако използвате локален път."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Локален път до аудиофайла",
+                    "description": "Незадължителен локален път, който трябва да е разрешен в настройката allowlist_external_dirs на Home Assistant. Пропуснете полето, ако използвате файл от медийната библиотека."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Модел",
+                    "description": "Можете да изберете друг модел на Groq за преобразуване на реч в текст. Пропуснете полето, за да използвате модела на избраната услуга."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Език",
+                    "description": "Можете да посочите езика на записа. Пропуснете полето, за да използвате езика на избраната услуга."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Речник и контекст",
+                    "description": "Можете да дадете контекст или насоки за изписването на думите. Пропуснете полето, за да използвате речника и контекста на избраната услуга."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Формат на отговора",
+                    "description": "JSON връща текста. Подробният JSON връща и метаданни за времето и качеството на речта."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Времеви маркери",
+                    "description": "Изберете времеви маркери за думи, за сегменти или и за двете. Изисква се подробен JSON."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Подробен JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Дума",
+                "segment": "Сегмент"
             }
         }
     }

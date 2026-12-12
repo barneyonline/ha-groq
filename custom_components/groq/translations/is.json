@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Tal í texta",
+            "initiate_flow": {
+                "user": "Bæta við þjónustu sem breytir tali í texta",
+                "reconfigure": "Endurstilla þjónustu sem breytir tali í texta"
+            },
+            "abort": {
+                "reconfigure_successful": "Þjónustan sem breytir tali í texta hefur verið uppfærð.",
+                "no_compatible_models": "Engin virk líkön á þessum Groq-reikningi styðja þjónustuna. Athugaðu aðgang að líkönum í Groq Console og reyndu aftur.",
+                "model_unavailable": "Valið líkan er ekki lengur í boði fyrir þessa þjónustu. Byrjaðu uppsetninguna aftur og veldu tiltækt líkan."
+            },
+            "error": {
+                "prompt_too_long": "Hámark {max_length} stafir. Groq les aðeins um 224 tóka."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Tal í texta",
+                    "data": {
+                        "name": "Heiti",
+                        "model": "Líkan",
+                        "language": "Tungumál",
+                        "prompt": "Orðaforði og samhengi",
+                        "protect_free_tier": "Vernd ókeypis áskriftar"
+                    },
+                    "data_description": {
+                        "name": "Auðþekkjanlegt heiti á þessari þjónustu sem breytir tali í texta.",
+                        "model": "Groq Whisper-líkanið sem breytir tali á upptökunni í texta.",
+                        "language": "Tungumál upptöku. Tungumál Home Assistant er sjálfgefið ef það er í boði.",
+                        "prompt": "Skrifaðu nöfn og hugtök í stuttri setningu á máli upptökunnar. Forðastu skipanir því þær geta birst í textanum í þögn.",
+                        "protect_free_tier": "Þegar Groq tilkynnir að hámarksfjölda beiðna eða tóka sé náð hættir Home Assistant að senda beiðnir fyrir þessa þjónustu eina þar til Groq endurnýjar kvótann."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Tal í texta"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Skrá tal sem texta",
+            "description": "Breyttu tali í hljóðskrá í texta með uppsettri talgreiningarþjónustu Groq.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Groq-reikningur",
+                    "description": "Groq-reikningurinn sem á að nota. Slepptu reitnum ef aðeins einn reikningur er uppsettur."
+                },
+                "service_id": {
+                    "name": "Groq-þjónusta",
+                    "description": "Veldu talgreiningarþjónustu. Þegar samþættingin er virk sýnir Home Assistant þær Groq-þjónustur sem hafa verið hlaðnar í fellilistanum."
+                },
+                "audio_file": {
+                    "name": "Hljóðskrá",
+                    "description": "Veldu hljóðskrá úr miðlasafni Home Assistant. Slepptu reitnum ef þú notar staðbundna skráarslóð."
+                },
+                "audio_path": {
+                    "name": "Staðbundin slóð að hljóðskrá",
+                    "description": "Staðbundin slóð er valfrjáls og þarf að vera leyfð í allowlist_external_dirs í Home Assistant. Slepptu reitnum ef þú notar skrá úr miðlasafninu."
+                },
+                "model": {
+                    "name": "Líkan",
+                    "description": "Þú getur valið annað talgreiningarlíkan frá Groq. Slepptu reitnum til að nota líkan valinnar þjónustu."
+                },
+                "language": {
+                    "name": "Tungumál",
+                    "description": "Slepptu reitnum til að nota tungumál þjónustunnar."
+                },
+                "prompt": {
+                    "name": "Orðaforði og samhengi",
+                    "description": "Þú getur gefið vísbendingar um samhengi eða stafsetningu. Slepptu reitnum til að nota orðaforða og samhengi valinnar þjónustu."
+                },
+                "response_format": {
+                    "name": "Snið svars",
+                    "description": "JSON skilar texta. Ítarlegt JSON skilar einnig lýsigögnum um tímasetningar og gæði tals."
+                },
+                "timestamp_granularities": {
+                    "name": "Tímamerki",
+                    "description": "Veldu tímamerki fyrir orð, hluta upptökunnar eða hvort tveggja. Krefst ítarlegs JSON-sniðs."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Ítarlegt JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Orð",
+                "segment": "Hluti"
+            }
+        }
+    }
+}

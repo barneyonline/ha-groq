@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Chuyển giọng nói thành văn bản",
+            "initiate_flow": {
+                "user": "Thêm dịch vụ chuyển giọng nói thành văn bản",
+                "reconfigure": "Cấu hình lại dịch vụ chuyển giọng nói thành văn bản"
+            },
+            "abort": {
+                "reconfigure_successful": "Đã cập nhật dịch vụ chuyển giọng nói thành văn bản.",
+                "no_compatible_models": "Tài khoản Groq này không có mô hình đang hoạt động nào tương thích với dịch vụ này. Hãy kiểm tra quyền truy cập mô hình trong Groq Console rồi thử lại.",
+                "model_unavailable": "Mô hình đã chọn không còn dùng được cho dịch vụ này. Hãy cấu hình lại từ đầu và chọn một mô hình khả dụng."
+            },
+            "error": {
+                "prompt_too_long": "Tối đa {max_length} ký tự. Groq chỉ đọc khoảng 224 token."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Chuyển giọng nói thành văn bản",
+                    "data": {
+                        "name": "Tên",
+                        "model": "Mô hình",
+                        "language": "Ngôn ngữ",
+                        "prompt": "Từ vựng và ngữ cảnh",
+                        "protect_free_tier": "Bảo vệ gói miễn phí"
+                    },
+                    "data_description": {
+                        "name": "Tên dễ nhận biết cho dịch vụ chuyển giọng nói thành văn bản này.",
+                        "model": "Mô hình Groq Whisper dùng để chép lời âm thanh.",
+                        "language": "Ngôn ngữ của bản ghi. Mặc định dùng ngôn ngữ của Home Assistant nếu có.",
+                        "prompt": "Viết tên và thuật ngữ trong một câu ngắn bằng ngôn ngữ của bản ghi. Tránh viết lệnh vì chúng có thể xuất hiện trong văn bản khi im lặng.",
+                        "protect_free_tier": "Khi Groq thông báo đã đạt giới hạn số yêu cầu hoặc số token, Home Assistant chỉ tạm ngừng gửi yêu cầu của dịch vụ này cho đến khi Groq đặt lại hạn mức theo thời gian đã thông báo."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Chuyển giọng nói thành văn bản"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Chép lời âm thanh",
+            "description": "Chép lời từ tệp âm thanh bằng dịch vụ chuyển giọng nói thành văn bản của Groq đã cấu hình.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Tài khoản Groq",
+                    "description": "Tài khoản Groq cần dùng. Bỏ qua trường này nếu chỉ cấu hình một tài khoản Groq."
+                },
+                "service_id": {
+                    "name": "Dịch vụ Groq",
+                    "description": "Chọn dịch vụ chuyển giọng nói thành văn bản đã cấu hình. Khi tích hợp đang chạy, Home Assistant hiển thị các dịch vụ Groq đã tải trong danh sách thả xuống."
+                },
+                "audio_file": {
+                    "name": "Tệp âm thanh",
+                    "description": "Chọn tệp âm thanh từ thư viện đa phương tiện của Home Assistant. Bỏ qua trường này nếu dùng đường dẫn cục bộ."
+                },
+                "audio_path": {
+                    "name": "Đường dẫn âm thanh cục bộ",
+                    "description": "Có thể nhập đường dẫn cục bộ đến tệp âm thanh. Đường dẫn phải được cho phép trong allowlist_external_dirs của Home Assistant. Bỏ qua trường này nếu chọn tệp từ thư viện đa phương tiện."
+                },
+                "model": {
+                    "name": "Mô hình",
+                    "description": "Có thể chọn mô hình chuyển giọng nói thành văn bản khác của Groq. Bỏ qua trường này để dùng mô hình của dịch vụ đã chọn."
+                },
+                "language": {
+                    "name": "Ngôn ngữ",
+                    "description": "Bỏ qua trường này để dùng ngôn ngữ của dịch vụ."
+                },
+                "prompt": {
+                    "name": "Từ vựng và ngữ cảnh",
+                    "description": "Có thể cung cấp ngữ cảnh hoặc gợi ý chính tả để hỗ trợ chép lời. Bỏ qua trường này để dùng từ vựng và ngữ cảnh của dịch vụ đã chọn."
+                },
+                "response_format": {
+                    "name": "Định dạng phản hồi",
+                    "description": "JSON trả về văn bản. JSON chi tiết còn trả về siêu dữ liệu về thời gian và chất lượng giọng nói."
+                },
+                "timestamp_granularities": {
+                    "name": "Dấu thời gian",
+                    "description": "Chọn dấu thời gian cho từng từ, từng đoạn hoặc cả hai. Cần dùng định dạng JSON chi tiết."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON chi tiết"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Từ",
+                "segment": "Đoạn"
+            }
+        }
+    }
+}

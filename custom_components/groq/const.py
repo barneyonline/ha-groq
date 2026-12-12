@@ -216,24 +216,74 @@ STT_MODELS = [
     "whisper-large-v3",
 ]
 DEFAULT_STT_MODEL = "whisper-large-v3-turbo"
+# List the default locale first within each language for regional fallback.
 STT_LANGUAGE_OPTIONS = [
-    {"value": "en-US", "label": "English (United States)"},
-    {"value": "en-GB", "label": "English (United Kingdom)"},
+    {"value": "ar-SA", "label": "Arabic (Saudi Arabia) — العربية (السعودية)"},
+    {"value": "bn-BD", "label": "Bengali — বাংলা"},
+    {"value": "bg-BG", "label": "Bulgarian — Български"},
+    {"value": "ca-ES", "label": "Catalan — Català"},
+    {"value": "zh-CN", "label": "Chinese (China) — 中文（中国）"},
+    {"value": "zh-SG", "label": "Chinese (Singapore) — 中文（新加坡）"},
+    {"value": "zh-TW", "label": "Chinese (Taiwan) — 中文（台灣）"},
+    {"value": "hr-HR", "label": "Croatian — Hrvatski"},
+    {"value": "cs-CZ", "label": "Czech — Čeština"},
+    {"value": "da-DK", "label": "Danish — Dansk"},
+    {"value": "nl-NL", "label": "Dutch (Netherlands) — Nederlands (Nederland)"},
+    {"value": "nl-BE", "label": "Dutch (Belgium) — Nederlands (België)"},
     {"value": "en", "label": "English"},
-    {"value": "de-DE", "label": "German"},
-    {"value": "es-ES", "label": "Spanish"},
-    {"value": "fr-FR", "label": "French"},
-    {"value": "it-IT", "label": "Italian"},
-    {"value": "pt-PT", "label": "Portuguese"},
-    {"value": "ro-RO", "label": "Romanian"},
-    {"value": "hu-HU", "label": "Hungarian"},
-    {"value": "nl-NL", "label": "Dutch"},
-    {"value": "id-ID", "label": "Indonesian"},
-    {"value": "ja-JP", "label": "Japanese"},
-    {"value": "ko-KR", "label": "Korean"},
-    {"value": "zh-CN", "label": "Chinese"},
-    {"value": "pl-PL", "label": "Polish"},
-    {"value": "ca-ES", "label": "Catalan"},
+    {"value": "en-AU", "label": "English (Australia)"},
+    {"value": "en-CA", "label": "English (Canada)"},
+    {"value": "en-IN", "label": "English (India)"},
+    {"value": "en-IE", "label": "English (Ireland)"},
+    {"value": "en-NZ", "label": "English (New Zealand)"},
+    {"value": "en-ZA", "label": "English (South Africa)"},
+    {"value": "en-GB", "label": "English (United Kingdom)"},
+    {"value": "en-US", "label": "English (United States)"},
+    {"value": "et-EE", "label": "Estonian — Eesti"},
+    {"value": "tl-PH", "label": "Filipino — Tagalog"},
+    {"value": "fi-FI", "label": "Finnish — Suomi"},
+    {"value": "fr-FR", "label": "French (France) — Français (France)"},
+    {"value": "fr-BE", "label": "French (Belgium) — Français (Belgique)"},
+    {"value": "fr-CA", "label": "French (Canada) — Français (Canada)"},
+    {"value": "fr-CH", "label": "French (Switzerland) — Français (Suisse)"},
+    {"value": "de-DE", "label": "German (Germany) — Deutsch (Deutschland)"},
+    {"value": "de-AT", "label": "German (Austria) — Deutsch (Österreich)"},
+    {"value": "de-CH", "label": "German (Switzerland) — Deutsch (Schweiz)"},
+    {"value": "el-GR", "label": "Greek — Ελληνικά"},
+    {"value": "he-IL", "label": "Hebrew — עברית"},
+    {"value": "hi-IN", "label": "Hindi — हिन्दी"},
+    {"value": "hu-HU", "label": "Hungarian — Magyar"},
+    {"value": "is-IS", "label": "Icelandic — Íslenska"},
+    {"value": "id-ID", "label": "Indonesian — Bahasa Indonesia"},
+    {"value": "it-IT", "label": "Italian — Italiano"},
+    {"value": "ja-JP", "label": "Japanese — 日本語"},
+    {"value": "ko-KR", "label": "Korean — 한국어"},
+    {"value": "lv-LV", "label": "Latvian — Latviešu"},
+    {"value": "lt-LT", "label": "Lithuanian — Lietuvių"},
+    {"value": "ms-MY", "label": "Malay — Bahasa Melayu"},
+    {"value": "nb-NO", "label": "Norwegian Bokmål — Norsk bokmål"},
+    {"value": "fa-IR", "label": "Persian — فارسی"},
+    {"value": "pl-PL", "label": "Polish — Polski"},
+    {"value": "pt-PT", "label": "Portuguese (Portugal) — Português (Portugal)"},
+    {"value": "pt-BR", "label": "Portuguese (Brazil) — Português (Brasil)"},
+    {"value": "ro-RO", "label": "Romanian — Română"},
+    {"value": "ru-RU", "label": "Russian — Русский"},
+    {"value": "sr-RS", "label": "Serbian — Српски / Srpski"},
+    {"value": "sk-SK", "label": "Slovak — Slovenčina"},
+    {"value": "sl-SI", "label": "Slovenian — Slovenščina"},
+    {"value": "es-ES", "label": "Spanish (Spain) — Español (España)"},
+    {"value": "es-AR", "label": "Spanish (Argentina) — Español (Argentina)"},
+    {"value": "es-CL", "label": "Spanish (Chile) — Español (Chile)"},
+    {"value": "es-CO", "label": "Spanish (Colombia) — Español (Colombia)"},
+    {"value": "es-MX", "label": "Spanish (Mexico) — Español (México)"},
+    {"value": "es-US", "label": "Spanish (United States) — Español (Estados Unidos)"},
+    {"value": "sv-SE", "label": "Swedish — Svenska"},
+    {"value": "ta-IN", "label": "Tamil — தமிழ்"},
+    {"value": "th-TH", "label": "Thai — ไทย"},
+    {"value": "tr-TR", "label": "Turkish — Türkçe"},
+    {"value": "uk-UA", "label": "Ukrainian — Українська"},
+    {"value": "ur-PK", "label": "Urdu — اردو"},
+    {"value": "vi-VN", "label": "Vietnamese — Tiếng Việt"},
 ]
 STT_LANGUAGES = [option["value"] for option in STT_LANGUAGE_OPTIONS]
 DEFAULT_STT_LANGUAGE = "en-US"
@@ -348,17 +398,34 @@ def voice_options_for_model(model: str | None) -> list[str]:
     return list(VOICES)
 
 
-def stt_language_default(language: str | None) -> str:
-    """Return the closest configured STT language for a Home Assistant locale."""
+def _stt_locale_parts(language: str) -> tuple[str, str]:
+    """Normalise language aliases and extract the region or script."""
+    base, _, suffix = language.lower().replace("_", "-").partition("-")
+    return {"no": "nb", "fil": "tl", "iw": "he"}.get(base, base), suffix
+
+
+def stt_language_default(language: str | None, country: str | None = None) -> str:
+    """Prefer an explicit locale, then the HA country, then the language default."""
     if not language:
         return DEFAULT_STT_LANGUAGE
-    locale = language.replace("_", "-")
-    if locale in STT_LANGUAGES:
-        return locale
-    base_language = locale.split("-", 1)[0]
-    if base_language in STT_LANGUAGES:
-        return base_language
+    base, suffix = _stt_locale_parts(language)
+    first_subtag = suffix.partition("-")[0]
+    if base == "zh" and first_subtag == "hant":
+        return "zh-TW"
+    region = suffix.split("-")[-1].upper()
+    for candidate in (region, (country or "").upper()):
+        locale = f"{base}-{candidate}"
+        if first_subtag == "hans" and locale == "zh-TW":
+            continue
+        if locale in STT_LANGUAGES:
+            return locale
     for supported_language in STT_LANGUAGES:
-        if supported_language.split("-", 1)[0] == base_language:
+        if supported_language.split("-", 1)[0] == base:
             return supported_language
     return DEFAULT_STT_LANGUAGE
+
+
+def stt_language_hint(language: str) -> str:
+    """Convert Home Assistant locales and custom action hints to Whisper codes."""
+    base, _ = _stt_locale_parts(language)
+    return "no" if base == "nb" else base

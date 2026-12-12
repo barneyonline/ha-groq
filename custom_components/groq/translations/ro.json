@@ -162,7 +162,7 @@
             }
         },
         "speech_to_text": {
-            "entry_type": "Serviciul Speech-to-Text",
+            "entry_type": "Serviciu de conversie a vorbirii în text",
             "initiate_flow": {
                 "user": "Adăugați Speech-to-Text",
                 "reconfigure": "Reconfigurați Speech-to-Text"
@@ -183,7 +183,7 @@
                         "model": "Model",
                         "language": "Limba",
                         "prompt": "Vocabular și context",
-                        "protect_free_tier": "Protecție gratuită"
+                        "protect_free_tier": "Protecția planului gratuit"
                     },
                     "data_description": {
                         "name": "Un nume prietenos pentru această instanță de serviciu Speech-to-Text.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Transcrie fișierul audio",
+            "description": "Transcrie un fișier audio cu ajutorul unui serviciu Groq de conversie a vorbirii în text deja configurat.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Cont Groq",
+                    "description": "Alegeți contul Groq de utilizat. Omiteți câmpul dacă aveți un singur cont configurat."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Serviciu Groq",
+                    "description": "Selectați serviciul de conversie a vorbirii în text configurat. Când integrarea este activă, Home Assistant afișează în lista derulantă serviciile Groq încărcate."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Fișier audio",
+                    "description": "Alegeți un fișier audio din biblioteca media Home Assistant. Omiteți câmpul dacă utilizați o cale locală."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Cale locală către fișierul audio",
+                    "description": "Calea locală opțională trebuie să fie permisă în setarea allowlist_external_dirs din Home Assistant. Omiteți câmpul dacă utilizați un fișier din biblioteca media."
                 },
                 "model": {
                     "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "description": "Puteți alege un alt model Groq de conversie a vorbirii în text. Omiteți câmpul pentru a utiliza modelul serviciului selectat."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Limbă",
+                    "description": "Puteți indica limba înregistrării pentru transcriere. Omiteți câmpul pentru a utiliza limba serviciului selectat."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Vocabular și context",
+                    "description": "Puteți oferi context sau indicații de ortografie pentru transcriere. Omiteți câmpul pentru a utiliza vocabularul și contextul serviciului selectat."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Formatul răspunsului",
+                    "description": "Formatul JSON returnează textul. Formatul JSON detaliat include și metadate despre sincronizare și calitatea vorbirii."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Marcaje temporale",
+                    "description": "Selectați marcaje temporale pentru cuvinte, segmente sau ambele. Este necesar formatul JSON detaliat."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON detaliat"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Cuvânt",
+                "segment": "Segment"
             }
         }
     }

@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file.
 ### ✨ New features
 
 - Add Catalan (`ca-ES`) to Speech-to-Text configuration and action language options so Groq can be selected in Catalan Assist pipelines. Preserve Catalan locale defaults and send the `ca` language hint to Groq.
+- Expand Speech-to-Text to 44 languages and 66 locale choices in Assist, setup and `groq.transcribe_audio`. New services match regional settings such as Australian English and Brazilian Portuguese. Existing services keep their selected language.
+- Localise speech recognition fields and transcription controls in 28 additional locale files, with English fallback elsewhere. Translate the transcription action in 19 existing locales and show native language names alongside English.
 
 ## v2.4.2 - 2026-12-11
 

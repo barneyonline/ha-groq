@@ -210,6 +210,7 @@ The `ha-runtime` service is for manual verification only. Keep automated checks 
 - Place new or updated translations under `custom_components/groq/translations/<language>.json`.
 - Keep `custom_components/groq/strings.json` and English translations aligned when adding config flow strings, selector labels, repair issues, service exceptions, or entity names.
 - Follow Home Assistant translation conventions. Language files should mirror English keys and use native phrasing.
+- The speech-only locales listed in `tests/components/groq/test_manifest.py` mirror every English key in `config_subentries.speech_to_text`, `entity.stt`, `services.transcribe_audio` and its two selectors. Home Assistant supplies English elsewhere. Remove a locale from that list when its full translation is ready.
 - Keep JSON valid UTF-8. ASCII is preferred unless the language requires accented characters.
 
 ## Documentation

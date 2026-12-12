@@ -129,6 +129,8 @@ async def test_invalid_audio_options_fail_before_network(kwargs):
         (False, {}, "fr"),
         (False, {"language": "hu-HU"}, "hu"),
         (False, {"language": "hu"}, "hu"),
+        (False, {"language": "nb_NO"}, "no"),
+        (False, {"language": "fil-PH"}, "tl"),
     ],
 )
 async def test_registered_audio_actions(

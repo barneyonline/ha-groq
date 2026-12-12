@@ -183,7 +183,7 @@
                         "model": "Modell",
                         "language": "Språk",
                         "prompt": "Ordförråd och sammanhang",
-                        "protect_free_tier": "Free-Leer Protection"
+                        "protect_free_tier": "Skydd för gratiskvoten"
                     },
                     "data_description": {
                         "name": "Ett vänligt namn för denna Tal-till-Text-tjänsteinstans.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Transkribera ljud",
+            "description": "Transkribera en ljudfil med en konfigurerad tal-till-text-tjänst från Groq.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Groq-konto",
+                    "description": "Välj vilket Groq-konto som ska användas. Utelämna fältet om bara ett konto är konfigurerat."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Groq-tjänst",
+                    "description": "Välj en konfigurerad tal-till-text-tjänst. När integrationen körs visar Home Assistant de inlästa Groq-tjänsterna i listrutan."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Ljudfil",
+                    "description": "Välj en ljudfil från mediebiblioteket i Home Assistant. Utelämna fältet om du använder en lokal sökväg."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Lokal sökväg till ljudfil",
+                    "description": "Den valfria sökvägen måste vara tillåten i allowlist_external_dirs i Home Assistant. Utelämna fältet om du väljer en fil från mediebiblioteket."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Modell",
+                    "description": "Du kan välja en annan tal-till-text-modell från Groq. Utelämna fältet för att använda den valda tjänstens modell."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Språk",
+                    "description": "Du kan ange språket i inspelningen. Utelämna fältet för att använda den valda tjänstens språk."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Ordförråd och sammanhang",
+                    "description": "Du kan ange sammanhang eller ge stavningstips. Utelämna fältet för att använda den valda tjänstens ordförråd och sammanhang."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Svarsformat",
+                    "description": "JSON returnerar text. Detaljerad JSON innehåller även information om tidpunkter och talkvalitet."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Tidsstämplar",
+                    "description": "Välj tidsstämplar för ord, segment eller båda. Kräver detaljerad JSON."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Detaljerad JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Ord",
+                "segment": "Segment"
             }
         }
     }

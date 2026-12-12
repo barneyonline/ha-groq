@@ -472,41 +472,7 @@ transcribe_audio:
       selector:
         select:
           custom_value: true
-          options:
-            - label: English (United States)
-              value: en-US
-            - label: English (United Kingdom)
-              value: en-GB
-            - label: English
-              value: en
-            - label: German
-              value: de-DE
-            - label: Spanish
-              value: es-ES
-            - label: French
-              value: fr-FR
-            - label: Italian
-              value: it-IT
-            - label: Portuguese
-              value: pt-PT
-            - label: Romanian
-              value: ro-RO
-            - label: Hungarian
-              value: hu-HU
-            - label: Dutch
-              value: nl-NL
-            - label: Indonesian
-              value: id-ID
-            - label: Japanese
-              value: ja-JP
-            - label: Korean
-              value: ko-KR
-            - label: Chinese
-              value: zh-CN
-            - label: Polish
-              value: pl-PL
-            - label: Catalan
-              value: ca-ES
+          options: []
     prompt:
       required: false
       advanced: true
@@ -518,6 +484,7 @@ transcribe_audio:
       required: false
       selector:
         select:
+          translation_key: transcription_format
           options:
             - json
             - verbose_json
@@ -526,6 +493,7 @@ transcribe_audio:
       selector:
         select:
           multiple: true
+          translation_key: timestamp_granularities
           options:
             - word
             - segment

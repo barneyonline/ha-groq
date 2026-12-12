@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Pertuturan kepada teks",
+            "initiate_flow": {
+                "user": "Tambah perkhidmatan pertuturan kepada teks",
+                "reconfigure": "Konfigurasikan semula perkhidmatan pertuturan kepada teks"
+            },
+            "abort": {
+                "reconfigure_successful": "Perkhidmatan pertuturan kepada teks berjaya dikemas kini.",
+                "no_compatible_models": "Akaun Groq ini tiada model aktif yang serasi dengan perkhidmatan ini. Semak akses model dalam Groq Console dan cuba lagi.",
+                "model_unavailable": "Model yang dipilih tidak lagi tersedia untuk perkhidmatan ini. Mulakan semula persediaan dan pilih model yang tersedia."
+            },
+            "error": {
+                "prompt_too_long": "Maksimum {max_length} aksara. Groq hanya membaca kira-kira 224 token."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Pertuturan kepada teks",
+                    "data": {
+                        "name": "Nama",
+                        "model": "Model",
+                        "language": "Bahasa",
+                        "prompt": "Kosa kata dan konteks",
+                        "protect_free_tier": "Perlindungan pelan percuma"
+                    },
+                    "data_description": {
+                        "name": "Nama untuk memudahkan anda mengenal pasti perkhidmatan ini.",
+                        "model": "Model Groq Whisper yang digunakan untuk mentranskripsikan audio.",
+                        "language": "Bahasa rakaman. Bahasa Home Assistant digunakan secara lalai jika tersedia.",
+                        "prompt": "Tulis nama dan istilah dalam ayat pendek dalam bahasa rakaman. Elakkan arahan kerana arahan boleh muncul dalam transkrip ketika senyap.",
+                        "protect_free_tier": "Apabila Groq melaporkan had permintaan atau token telah dicapai, Home Assistant menjeda perkhidmatan ini sahaja sehingga had ditetapkan semula."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Pertuturan kepada teks"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Transkripsikan audio",
+            "description": "Transkripsikan fail audio menggunakan perkhidmatan pertuturan kepada teks Groq yang telah dikonfigurasikan.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Akaun Groq",
+                    "description": "Pilih akaun Groq yang hendak digunakan. Abaikan medan ini jika hanya satu akaun dikonfigurasikan."
+                },
+                "service_id": {
+                    "name": "Perkhidmatan Groq",
+                    "description": "Pilih perkhidmatan pertuturan kepada teks. Apabila integrasi berjalan, Home Assistant menyenaraikan perkhidmatan Groq yang dimuatkan."
+                },
+                "audio_file": {
+                    "name": "Fail audio",
+                    "description": "Pilih fail audio daripada media Home Assistant. Abaikan medan ini jika menggunakan laluan setempat."
+                },
+                "audio_path": {
+                    "name": "Laluan audio setempat",
+                    "description": "Laluan pilihan ini mesti dibenarkan dalam allowlist_external_dirs Home Assistant. Abaikan medan ini jika menggunakan fail daripada media."
+                },
+                "model": {
+                    "name": "Model",
+                    "description": "Pilih model lain untuk rakaman ini atau abaikan medan ini untuk menggunakan model perkhidmatan."
+                },
+                "language": {
+                    "name": "Bahasa",
+                    "description": "Abaikan medan ini untuk menggunakan bahasa perkhidmatan."
+                },
+                "prompt": {
+                    "name": "Kosa kata dan konteks",
+                    "description": "Berikan konteks atau petunjuk ejaan jika perlu. Abaikan medan ini untuk menggunakan kosa kata dan konteks perkhidmatan."
+                },
+                "response_format": {
+                    "name": "Format respons",
+                    "description": "JSON mengembalikan teks. JSON terperinci juga menyertakan maklumat masa dan kualiti pertuturan."
+                },
+                "timestamp_granularities": {
+                    "name": "Cap masa",
+                    "description": "Pilih cap masa bagi setiap perkataan, segmen atau kedua-duanya. JSON terperinci diperlukan."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON terperinci"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Perkataan",
+                "segment": "Segmen"
+            }
+        }
+    }
+}

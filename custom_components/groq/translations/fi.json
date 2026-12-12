@@ -183,7 +183,7 @@
                         "model": "Malli",
                         "language": "Kieli",
                         "prompt": "Sanasto ja konteksti",
-                        "protect_free_tier": "Free-Tier Protection"
+                        "protect_free_tier": "Ilmaistason suojaus"
                     },
                     "data_description": {
                         "name": "Ystävällinen nimi tälle puhetekstiksi -palvelun esiintymälle.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Litteroi ääni",
+            "description": "Litteroi äänitiedosto määritetyllä Groqin puheentunnistuspalvelulla.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Groq-tili",
+                    "description": "Valitse käytettävä Groq-tili. Jätä kenttä tyhjäksi, jos vain yksi tili on määritetty."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Groq-palvelu",
+                    "description": "Valitse määritetty puheentunnistuspalvelu. Kun integraatio on käynnissä, Home Assistant näyttää ladatut Groq-palvelut avattavassa luettelossa."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Äänitiedosto",
+                    "description": "Valitse äänitiedosto Home Assistantin mediakirjastosta. Jätä kenttä tyhjäksi, jos käytät paikallista tiedostopolkua."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Paikallisen äänitiedoston polku",
+                    "description": "Valinnainen polku on sallittava Home Assistantin asetuksessa allowlist_external_dirs. Jätä kenttä tyhjäksi, jos valitset tiedoston mediakirjastosta."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Malli",
+                    "description": "Voit valita toisen Groqin puheentunnistusmallin. Käytä valitun palvelun mallia jättämällä kenttä pois."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Kieli",
+                    "description": "Voit ilmoittaa tallenteen kielen. Käytä valitun palvelun kieltä jättämällä kenttä pois."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Sanasto ja konteksti",
+                    "description": "Voit antaa lisätietoja asiayhteydestä tai sanojen kirjoitusasusta. Jätä kenttä pois, jos haluat käyttää valitun palvelun sanastoa ja kontekstia."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Vastauksen muoto",
+                    "description": "JSON palauttaa tekstin. Yksityiskohtainen JSON sisältää myös tiedot ajoituksesta ja puheen laadusta."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Aikaleimat",
+                    "description": "Valitse sanojen, jaksojen tai molempien aikaleimat. Edellyttää yksityiskohtaista JSON-muotoa."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Yksityiskohtainen JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Sana",
+                "segment": "Osio"
             }
         }
     }

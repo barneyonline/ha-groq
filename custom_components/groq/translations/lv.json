@@ -183,7 +183,7 @@
                         "model": "Modelis",
                         "language": "Valoda",
                         "prompt": "Vārdu krājums un konteksts",
-                        "protect_free_tier": "Brīvā līmeņa aizsardzība"
+                        "protect_free_tier": "Bezmaksas plāna aizsardzība"
                     },
                     "data_description": {
                         "name": "Vienkāršs nosaukums šai runas pārveides pakalpojuma gadījumam.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Transkribēt audioierakstu",
+            "description": "Transkribējiet audiofailu, izmantojot konfigurētu Groq runas atpazīšanas pakalpojumu.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Groq konts",
+                    "description": "Izvēlieties izmantojamo Groq kontu. Ja konfigurēts tikai viens konts, izlaidiet šo lauku."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Groq pakalpojums",
+                    "description": "Izvēlieties konfigurētu runas atpazīšanas pakalpojumu. Kad integrācija darbojas, Home Assistant nolaižamajā sarakstā parāda ielādētos Groq pakalpojumus."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Audiofails",
+                    "description": "Izvēlieties audiofailu no Home Assistant multivides bibliotēkas. Ja izmantojat lokālo faila ceļu, izlaidiet šo lauku."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Lokālā audiofaila ceļš",
+                    "description": "Neobligātajam ceļam jābūt atļautam Home Assistant iestatījumā allowlist_external_dirs. Ja izvēlaties failu no multivides bibliotēkas, izlaidiet šo lauku."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Modelis",
+                    "description": "Varat izvēlēties citu Groq runas atpazīšanas modeli. Lai izmantotu izvēlētā pakalpojuma modeli, izlaidiet šo lauku."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Valoda",
+                    "description": "Varat norādīt ieraksta valodu. Lai izmantotu izvēlētā pakalpojuma valodu, izlaidiet šo lauku."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Vārdu krājums un konteksts",
+                    "description": "Varat norādīt kontekstu vai sniegt pareizrakstības norādes. Lai izmantotu izvēlētā pakalpojuma vārdu krājumu un kontekstu, izlaidiet šo lauku."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Atbildes formāts",
+                    "description": "JSON atgriež tekstu. Detalizētajā JSON ir arī informācija par laiku un runas kvalitāti."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Laikspiedoli",
+                    "description": "Izvēlieties vārdu, segmentu vai abu veidu laikspiedolus. Nepieciešams detalizētais JSON formāts."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Detalizēts JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Vārds",
+                "segment": "Segments"
             }
         }
     }

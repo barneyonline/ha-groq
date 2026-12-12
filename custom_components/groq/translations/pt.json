@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Conversão de voz em texto",
+            "initiate_flow": {
+                "user": "Adicionar conversão de voz em texto",
+                "reconfigure": "Reconfigurar conversão de voz em texto"
+            },
+            "abort": {
+                "reconfigure_successful": "O serviço de conversão de voz em texto foi atualizado com êxito.",
+                "no_compatible_models": "Esta conta Groq não tem modelos ativos compatíveis com este serviço. Verifique o acesso aos modelos na Groq Console e tente novamente.",
+                "model_unavailable": "O modelo selecionado já não está disponível para este serviço. Reinicie a configuração e escolha um modelo disponível."
+            },
+            "error": {
+                "prompt_too_long": "Máximo de {max_length} carateres. O Groq lê apenas cerca de 224 tokens."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Conversão de voz em texto",
+                    "data": {
+                        "name": "Nome",
+                        "model": "Modelo",
+                        "language": "Idioma",
+                        "prompt": "Vocabulário e contexto",
+                        "protect_free_tier": "Proteção do plano gratuito"
+                    },
+                    "data_description": {
+                        "name": "Um nome fácil de reconhecer para este serviço de conversão de voz em texto.",
+                        "model": "Modelo Whisper da Groq utilizado para transcrever áudio.",
+                        "language": "Idioma da gravação. Por predefinição, usa-se o idioma do Home Assistant se estiver disponível.",
+                        "prompt": "Escreva nomes e termos numa frase curta no idioma da gravação. Evite comandos, pois podem aparecer na transcrição durante o silêncio.",
+                        "protect_free_tier": "Quando a Groq indica que o serviço atingiu o limite de pedidos ou de tokens, o Home Assistant suspende os pedidos apenas desse serviço até à reposição da quota pela Groq."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Conversão de voz em texto"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Transcrever áudio",
+            "description": "Transcreva um ficheiro de áudio com um serviço de conversão de voz em texto da Groq já configurado.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Conta Groq",
+                    "description": "Conta Groq a utilizar. Omita este campo se tiver apenas uma conta configurada."
+                },
+                "service_id": {
+                    "name": "Serviço Groq",
+                    "description": "Selecione o serviço de conversão de voz em texto. Quando a integração está ativa, o Home Assistant apresenta os serviços Groq carregados na lista pendente."
+                },
+                "audio_file": {
+                    "name": "Ficheiro de áudio",
+                    "description": "Escolha um ficheiro de áudio da biblioteca multimédia do Home Assistant. Omita este campo se utilizar um caminho local."
+                },
+                "audio_path": {
+                    "name": "Caminho local do ficheiro de áudio",
+                    "description": "Caminho local opcional. Tem de ser permitido em allowlist_external_dirs no Home Assistant. Omita este campo se utilizar um ficheiro da biblioteca multimédia."
+                },
+                "model": {
+                    "name": "Modelo",
+                    "description": "Pode escolher outro modelo de conversão de voz em texto da Groq. Omita este campo para usar o modelo do serviço selecionado."
+                },
+                "language": {
+                    "name": "Idioma",
+                    "description": "Omita este campo para usar o idioma do serviço."
+                },
+                "prompt": {
+                    "name": "Vocabulário e contexto",
+                    "description": "Pode fornecer contexto ou indicações ortográficas para a transcrição. Omita o campo para usar o vocabulário e o contexto do serviço selecionado."
+                },
+                "response_format": {
+                    "name": "Formato da resposta",
+                    "description": "O formato JSON devolve o texto. O JSON detalhado inclui também metadados sobre os tempos e a qualidade da fala."
+                },
+                "timestamp_granularities": {
+                    "name": "Marcas temporais",
+                    "description": "Selecione marcas temporais por palavra, por segmento ou para ambos. Requer JSON detalhado."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON detalhado"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Palavra",
+                "segment": "Segmento"
+            }
+        }
+    }
+}

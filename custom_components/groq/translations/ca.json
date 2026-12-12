@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Veu a text",
+            "initiate_flow": {
+                "user": "Afegeix un servei de veu a text",
+                "reconfigure": "Torna a configurar el servei de veu a text"
+            },
+            "abort": {
+                "reconfigure_successful": "S’ha actualitzat el servei de veu a text.",
+                "no_compatible_models": "Aquest compte de Groq no té cap model actiu compatible amb aquest servei. Comprova l’accés als models a Groq Console i torna-ho a provar.",
+                "model_unavailable": "El model seleccionat ja no està disponible per a aquest servei. Torna a iniciar la configuració i tria un model disponible."
+            },
+            "error": {
+                "prompt_too_long": "Màxim de {max_length} caràcters. Groq només llegeix uns 224 tokens."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Veu a text",
+                    "data": {
+                        "name": "Nom",
+                        "model": "Model",
+                        "language": "Idioma",
+                        "prompt": "Vocabulari i context",
+                        "protect_free_tier": "Protecció del pla gratuït"
+                    },
+                    "data_description": {
+                        "name": "Un nom fàcil d’identificar per a aquest servei de veu a text.",
+                        "model": "Model Whisper de Groq que transcriu l’àudio.",
+                        "language": "Idioma de l’àudio. Per defecte s’utilitza el de Home Assistant si està disponible.",
+                        "prompt": "Escriu noms i termes en una frase breu en l’idioma de l’àudio. Evita les ordres perquè poden aparèixer en els silencis.",
+                        "protect_free_tier": "Si Groq indica que el servei ha arribat al límit de sol·licituds o de tokens, Home Assistant suspèn les sol·licituds només d’aquest servei fins que Groq restableix el límit."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Veu a text"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Transcriu l’àudio",
+            "description": "Transcriu un fitxer d’àudio amb un servei de veu a text de Groq configurat.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Compte de Groq",
+                    "description": "Compte de Groq que vols utilitzar. Omet el camp si només n’hi ha un de configurat."
+                },
+                "service_id": {
+                    "name": "Servei de Groq",
+                    "description": "Tria el servei de veu a text. Quan la integració està activa, Home Assistant mostra els serveis de Groq carregats a la llista desplegable."
+                },
+                "audio_file": {
+                    "name": "Fitxer d’àudio",
+                    "description": "Tria un fitxer d’àudio de la biblioteca multimèdia de Home Assistant. Omet el camp si utilitzes un camí local."
+                },
+                "audio_path": {
+                    "name": "Camí local de l’àudio",
+                    "description": "Camí local opcional del fitxer d’àudio. Ha d’estar permès a allowlist_external_dirs de Home Assistant. Omet el camp si tries un fitxer de la biblioteca multimèdia."
+                },
+                "model": {
+                    "name": "Model",
+                    "description": "Pots triar un altre model de veu a text de Groq. Omet el camp per utilitzar el model del servei seleccionat."
+                },
+                "language": {
+                    "name": "Idioma",
+                    "description": "Omet el camp per utilitzar l’idioma del servei."
+                },
+                "prompt": {
+                    "name": "Vocabulari i context",
+                    "description": "Pots indicar el context o donar pistes ortogràfiques per a la transcripció. Omet el camp per utilitzar el vocabulari i el context del servei seleccionat."
+                },
+                "response_format": {
+                    "name": "Format de la resposta",
+                    "description": "JSON retorna el text. El JSON detallat també inclou metadades temporals i de qualitat de la veu."
+                },
+                "timestamp_granularities": {
+                    "name": "Marques de temps",
+                    "description": "Tria marques de temps per paraula, per segment o per a tots dos. Cal utilitzar el JSON detallat."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "JSON detallat"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Paraula",
+                "segment": "Segment"
+            }
+        }
+    }
+}

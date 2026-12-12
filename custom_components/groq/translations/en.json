@@ -727,7 +727,7 @@
             "fields": {
                 "config_entry_id": {
                     "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "description": "Groq account to use. Omit this field when only one Groq account is configured."
                 },
                 "service_id": {
                     "name": "Groq Service",
@@ -735,19 +735,19 @@
                 },
                 "audio_file": {
                     "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "description": "Choose an audio file from Home Assistant media. Omit this field when using a local audio path."
                 },
                 "audio_path": {
                     "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Omit this field when using a media audio file."
                 },
                 "model": {
                     "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "description": "Optional Groq speech-to-text model override. Omit this field to use the selected service model."
                 },
                 "language": {
                     "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "description": "Optional transcription language hint. Omit this field to use the selected service language."
                 },
                 "prompt": {
                     "name": "Prompt",
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Verbose JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Word",
+                "segment": "Segment"
             }
         }
     }

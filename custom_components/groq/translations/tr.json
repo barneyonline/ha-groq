@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "Konuşmayı metne dönüştürme",
+            "initiate_flow": {
+                "user": "Konuşmayı metne dönüştürme hizmeti ekle",
+                "reconfigure": "Konuşmayı metne dönüştürme hizmetini yeniden yapılandır"
+            },
+            "abort": {
+                "reconfigure_successful": "Konuşmayı metne dönüştürme hizmeti güncellendi.",
+                "no_compatible_models": "Bu Groq hesabında bu hizmetle uyumlu etkin model yok. Groq Console üzerinden model erişimini kontrol edip tekrar deneyin.",
+                "model_unavailable": "Seçilen model artık bu hizmette kullanılamıyor. Yapılandırmayı baştan başlatın ve kullanılabilir bir model seçin."
+            },
+            "error": {
+                "prompt_too_long": "En fazla {max_length} karakter. Groq yalnızca yaklaşık 224 belirteç okur."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "Konuşmayı metne dönüştürme",
+                    "data": {
+                        "name": "Ad",
+                        "model": "Model",
+                        "language": "Dil",
+                        "prompt": "Sözcükler ve bağlam",
+                        "protect_free_tier": "Ücretsiz plan koruması"
+                    },
+                    "data_description": {
+                        "name": "Bu konuşmayı metne dönüştürme hizmetini kolayca tanımanızı sağlayacak bir ad.",
+                        "model": "Sesi metne dönüştürmek için kullanılacak Groq Whisper modeli.",
+                        "language": "Kaydın dili. Varsa varsayılan olarak Home Assistant dili kullanılır.",
+                        "prompt": "Adları ve terimleri kayıt dilinde kısa bir cümle içinde yazın. Sessizlik sırasında metinde görünebileceği için komut yazmayın.",
+                        "protect_free_tier": "Groq, istek veya belirteç sınırına ulaşıldığını bildirdiğinde Home Assistant yalnızca bu hizmetin isteklerini Groq tarafından belirtilen sıfırlama zamanına kadar duraklatır."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "Konuşmayı metne dönüştürme"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "Sesi metne dönüştür",
+            "description": "Yapılandırılmış bir Groq konuşmayı metne dönüştürme hizmetiyle ses dosyasını metne dönüştürür.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Groq hesabı",
+                    "description": "Kullanılacak Groq hesabı. Yalnızca bir Groq hesabı yapılandırılmışsa bu alanı atlayın."
+                },
+                "service_id": {
+                    "name": "Groq hizmeti",
+                    "description": "Kullanılacak konuşmayı metne dönüştürme hizmetini seçin. Entegrasyon çalışırken Home Assistant, yüklenen Groq hizmetlerini açılır listede gösterir."
+                },
+                "audio_file": {
+                    "name": "Ses dosyası",
+                    "description": "Home Assistant medyasından bir ses dosyası seçin. Yerel dosya yolu kullanıyorsanız bu alanı atlayın."
+                },
+                "audio_path": {
+                    "name": "Yerel ses dosyası yolu",
+                    "description": "İsteğe bağlı yerel ses dosyası yolu. Home Assistant ayarlarındaki allowlist_external_dirs bu yola izin vermelidir. Medyadan bir dosya seçtiyseniz bu alanı atlayın."
+                },
+                "model": {
+                    "name": "Model",
+                    "description": "Farklı bir Groq konuşmayı metne dönüştürme modeli seçebilirsiniz. Seçili hizmetin modelini kullanmak için bu alanı atlayın."
+                },
+                "language": {
+                    "name": "Dil",
+                    "description": "Hizmetin dilini kullanmak için bu alanı atlayın."
+                },
+                "prompt": {
+                    "name": "Sözcükler ve bağlam",
+                    "description": "Bağlam veya yazım ipuçları verebilirsiniz. Seçili hizmetin sözcüklerini ve bağlamını kullanmak için bu alanı atlayın."
+                },
+                "response_format": {
+                    "name": "Yanıt biçimi",
+                    "description": "JSON metni döndürür. Ayrıntılı JSON ayrıca zamanlama ve konuşma kalitesiyle ilgili üst verileri döndürür."
+                },
+                "timestamp_granularities": {
+                    "name": "Zaman damgaları",
+                    "description": "Sözcükler, bölümler veya her ikisi için zaman damgalarını seçin. Ayrıntılı JSON gereklidir."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Ayrıntılı JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Sözcük",
+                "segment": "Bölüm"
+            }
+        }
+    }
+}

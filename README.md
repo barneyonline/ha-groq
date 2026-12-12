@@ -29,6 +29,37 @@
 - **Image recognition:** Analyze camera and media images, and extract text.
 - **Usage and diagnostics:** Optional token and response-time sensors, local caching and per-service rate-limit protection. Matching text and vision cache misses can share an in-flight request. Large cache operations wait for executor capacity.
 
+## Voice languages
+
+**Speech-to-Text** offers 66 choices across 44 languages in Assist, service setup and the `groq.transcribe_audio` action. Both Whisper Large V3 and Large V3 Turbo can transcribe speech. Accuracy varies by language and recording quality.
+
+<details>
+<summary>Languages and regional choices</summary>
+
+| Language | Available locales |
+| --- | --- |
+| Chinese | `zh-CN`, `zh-SG`, `zh-TW` |
+| Dutch | `nl-NL`, `nl-BE` |
+| English | `en`, `en-AU`, `en-CA`, `en-GB`, `en-IE`, `en-IN`, `en-NZ`, `en-US`, `en-ZA` |
+| French | `fr-FR`, `fr-BE`, `fr-CA`, `fr-CH` |
+| German | `de-DE`, `de-AT`, `de-CH` |
+| Portuguese | `pt-PT`, `pt-BR` |
+| Spanish | `es-ES`, `es-AR`, `es-CL`, `es-CO`, `es-MX`, `es-US` |
+
+Also available in Arabic, Bengali, Bulgarian, Catalan, Croatian, Czech, Danish, Estonian, Filipino (Tagalog), Finnish, Greek, Hebrew, Hindi, Hungarian, Icelandic, Indonesian, Italian, Japanese, Korean, Latvian, Lithuanian, Malay, Norwegian Bokmål, Persian, Polish, Romanian, Russian, Serbian, Slovak, Slovenian, Swedish, Tamil, Thai, Turkish, Ukrainian, Urdu and Vietnamese.
+
+</details>
+
+New services match Home Assistant’s language and use its country setting when the language has no matching region. For example, English with Australia selects `en-AU`. Unsupported languages default to US English.
+
+**Choose the same language in Assist and the Groq Speech-to-Text service.** The saved service hint takes precedence over the pipeline language. Reconfigure the service to change it or create separate services for different languages. For one recording, override it with the action’s `language` field.
+
+Regional choices help Assist match the pipeline. Groq receives a base language hint such as `pt` for both Portuguese variants or `no` for Norwegian Bokmål.
+
+Home Assistant’s interface language is separate from speech recognition. Some translations cover only speech settings and transcription controls. Other fields fall back to English. Available interface languages depend on your Home Assistant version. Malay and Tagalog are speech options even on versions without those interface languages.
+
+**Audio translation** produces English text using Whisper Large V3. **Text-to-Speech** offers English and Saudi Arabic voices. For other spoken replies, select a different TTS provider in Assist. **Conversation** accepts any pipeline language, with response quality depending on the selected model.
+
 ## At a glance
 
 Configure an Assist agent and a voice for your announcements.
@@ -76,7 +107,7 @@ Requires **Home Assistant 2026.11.0+**, a Groq API key and internet access. Some
 | --- | --- |
 | [Account and service setup](https://github.com/barneyonline/ha-groq/wiki/Account-and-Service-Setup) | API keys and named services |
 | [Text Generation](https://github.com/barneyonline/ha-groq/wiki/Text-Generation) | Assist, AI Tasks and text actions |
-| [Speech-to-Text](https://github.com/barneyonline/ha-groq/wiki/Speech-to-Text) | Transcription, language hints (including Catalan, Hungarian, Polish and Romanian) and translation |
+| [Speech-to-Text](https://github.com/barneyonline/ha-groq/wiki/Speech-to-Text) | Transcription, language hints for 44 languages and translation |
 | [Text-to-Speech](https://github.com/barneyonline/ha-groq/wiki/Text-to-Speech) | Voices and playback options |
 | [Image Recognition](https://github.com/barneyonline/ha-groq/wiki/Image-Recognition) | Image analysis and text extraction |
 | [Usage and diagnostics](https://github.com/barneyonline/ha-groq/wiki/Usage-and-Diagnostics) | Sensors, usage scope and diagnostics |

@@ -136,11 +136,18 @@ def _placeholders(value: str) -> set[str]:
     return set(re.findall(r"\{[^{}]+\}", value))
 
 
+# These locales use Home Assistant's English fallback outside the STT controls.
+STT_ONLY_LOCALES = frozenset(
+    "ar bn ca es-419 fa he hi hr id is ja ko ms pt ru sk sl sr sr-Latn ta th tl tr uk ur vi zh-Hans zh-Hant".split()
+)
+
+
 def test_supported_translation_locales_are_declared() -> None:
     root = Path(__file__).resolve().parents[3]
     translation_dir = root / "custom_components" / DOMAIN / "translations"
 
     assert {path.stem for path in translation_dir.glob("*.json")} == {
+        *STT_ONLY_LOCALES,
         "bg",
         "cs",
         "da",
@@ -184,8 +191,34 @@ def test_supported_translations_match_strings_json() -> None:
         translated_paths = _leaf_paths(translated)
         translated_values = _leaf_values(translated)
 
-        assert translated_paths == source_paths, translation_file.name
-        for path, source_value in source_values.items():
+        if translation_file.stem.split("-")[0] != "en":
+            for key in ("name", "description"):
+                assert (
+                    translated["services"]["transcribe_audio"][key]
+                    != source["services"]["transcribe_audio"][key]
+                ), translation_file.name
+
+        expected = source_paths
+        if translation_file.stem in STT_ONLY_LOCALES:
+            expected = {
+                key
+                for key in source_paths
+                if key.startswith(
+                    (
+                        "config_subentries.speech_to_text.",
+                        "entity.stt.",
+                        "services.transcribe_audio.",
+                        "selector.transcription_format.",
+                        "selector.timestamp_granularities.",
+                    )
+                )
+            }
+        assert translated_paths == expected, translation_file.name
+        assert all(
+            value.strip() for value in translated_values.values()
+        ), translation_file.name
+        for path in translated_paths:
+            source_value = source_values[path]
             assert _placeholders(translated_values[path]) == _placeholders(
                 source_value
             ), f"{translation_file.name}:{path}"

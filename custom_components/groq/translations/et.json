@@ -183,7 +183,7 @@
                         "model": "Mudel",
                         "language": "Keel",
                         "prompt": "Sõnavara ja kontekst",
-                        "protect_free_tier": "Vabatasemeline kaitse"
+                        "protect_free_tier": "Tasuta paketi kaitse"
                     },
                     "data_description": {
                         "name": "Selle kõneteksti teenuse eksemplari sõbralik nimi.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Transkribeeri heli",
+            "description": "Transkribeeri helifail seadistatud Groqi kõnetuvastusteenusega.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Groqi konto",
+                    "description": "Vali kasutatav Groqi konto. Kui seadistatud on ainult üks konto, jäta see väli välja."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Groqi teenus",
+                    "description": "Vali seadistatud kõnetuvastusteenus. Kui integratsioon töötab, kuvab Home Assistant ripploendis laaditud Groqi teenused."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Helifail",
+                    "description": "Vali helifail Home Assistanti meediakogust. Kohaliku failitee kasutamisel jäta see väli välja."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Kohaliku helifaili tee",
+                    "description": "Valikuline failitee peab olema lubatud Home Assistanti seadistuses allowlist_external_dirs. Kui valid faili meediakogust, jäta see väli välja."
                 },
                 "model": {
-                    "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "name": "Mudel",
+                    "description": "Soovi korral vali teine Groqi kõnetuvastusmudel. Valitud teenuse mudeli kasutamiseks jäta see väli välja."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Keel",
+                    "description": "Soovi korral määra salvestise keel. Valitud teenuse keele kasutamiseks jäta see väli välja."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Sõnavara ja kontekst",
+                    "description": "Soovi korral lisa kontekst või õigekirjavihjed. Valitud teenuse sõnavara ja konteksti kasutamiseks jäta see väli välja."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Vastuse vorming",
+                    "description": "JSON tagastab teksti. Üksikasjalik JSON sisaldab ka ajastuse ja kõne kvaliteedi andmeid."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Ajatemplid",
+                    "description": "Vali sõnade, lõikude või mõlema ajatemplid. Nõuab üksikasjalikku JSON-vormingut."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Üksikasjalik JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Sõna",
+                "segment": "Lõik"
             }
         }
     }

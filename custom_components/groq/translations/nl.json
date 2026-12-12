@@ -183,7 +183,7 @@
                         "model": "Model",
                         "language": "Taal",
                         "prompt": "Woordenschat en context",
-                        "protect_free_tier": "Gratis Tier-bescherming"
+                        "protect_free_tier": "Bescherming van het gratis abonnement"
                     },
                     "data_description": {
                         "name": "Een beschrijvende naam voor dit exemplaar van de spraak-naar-tekst-service.",
@@ -722,44 +722,44 @@
             }
         },
         "transcribe_audio": {
-            "name": "Transcribe Audio",
-            "description": "Transcribe an audio file with a configured Groq Speech-to-Text service.",
+            "name": "Audio transcriberen",
+            "description": "Transcribeert een audiobestand met een ingestelde spraak-naar-tekstdienst van Groq.",
             "fields": {
                 "config_entry_id": {
-                    "name": "Groq Account",
-                    "description": "Groq account to use. Leave empty when only one Groq account is configured."
+                    "name": "Groq-account",
+                    "description": "Het Groq-account dat je wilt gebruiken. Laat dit veld weg als er maar één Groq-account is ingesteld."
                 },
                 "service_id": {
-                    "name": "Groq Service",
-                    "description": "Configured Speech-to-Text service to use. Home Assistant fills this dropdown from loaded Groq services when the integration is running."
+                    "name": "Groq-dienst",
+                    "description": "Kies de ingestelde spraak-naar-tekstdienst die je wilt gebruiken. Als de integratie actief is, toont Home Assistant de geladen Groq-diensten in de keuzelijst."
                 },
                 "audio_file": {
-                    "name": "Audio File",
-                    "description": "Choose an audio file from Home Assistant media. Leave empty when using a local audio path."
+                    "name": "Audiobestand",
+                    "description": "Kies een audiobestand uit de mediabibliotheek van Home Assistant. Laat dit veld weg als je een lokaal bestandspad gebruikt."
                 },
                 "audio_path": {
-                    "name": "Local Audio Path",
-                    "description": "Optional local audio path. The path must be allowed in Home Assistant's allowlist_external_dirs. Leave empty when using a media audio file."
+                    "name": "Lokaal pad naar het audiobestand",
+                    "description": "Optioneel lokaal pad naar het audiobestand. Het pad moet zijn toegestaan via allowlist_external_dirs in Home Assistant. Laat dit veld weg als je een bestand uit de mediabibliotheek gebruikt."
                 },
                 "model": {
                     "name": "Model",
-                    "description": "Optional Groq speech-to-text model override. Leave empty to use the selected service model."
+                    "description": "Je kunt een ander spraak-naar-tekstmodel van Groq kiezen. Laat dit veld weg om het model van de geselecteerde dienst te gebruiken."
                 },
                 "language": {
-                    "name": "Language",
-                    "description": "Optional transcription language hint. Leave empty to use the selected service language."
+                    "name": "Taal",
+                    "description": "Je kunt de taal van de opname opgeven als aanwijzing voor de transcriptie. Laat dit veld weg om de taal van de geselecteerde dienst te gebruiken."
                 },
                 "prompt": {
-                    "name": "Prompt",
-                    "description": "Optional context or spelling hints for the transcription. Leave out to use the selected service's vocabulary and context."
+                    "name": "Woordenschat en context",
+                    "description": "Je kunt context of spellingtips geven voor de transcriptie. Laat dit veld weg om de woordenschat en context van de geselecteerde dienst te gebruiken."
                 },
                 "response_format": {
-                    "name": "Response format",
-                    "description": "JSON returns text. Verbose JSON also returns timing and speech-quality metadata."
+                    "name": "Antwoordformaat",
+                    "description": "JSON geeft de tekst terug. Uitgebreide JSON bevat ook tijdgegevens en metadata over de spraakkwaliteit."
                 },
                 "timestamp_granularities": {
-                    "name": "Timestamps",
-                    "description": "Select word and/or segment timestamps. Requires verbose JSON."
+                    "name": "Tijdstempels",
+                    "description": "Kies tijdstempels per woord, per segment of beide. Hiervoor is uitgebreide JSON vereist."
                 }
             }
         },
@@ -815,6 +815,20 @@
                     "name": "Prompt",
                     "description": "Optional context or spelling hints for the transcription."
                 }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "Uitgebreide JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "Woord",
+                "segment": "Segment"
             }
         }
     }

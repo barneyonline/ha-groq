@@ -296,6 +296,7 @@ class DummyHass:
     def __init__(self, entries=(), *, services=None):
         self.data = unit_hass_data()
         self.config_entries = DummyConfigEntries(entries)
+        self.config = SimpleNamespace(language="en", country="US")
         if services is not None:
             self.services = services
 
@@ -511,10 +512,7 @@ def test_services_yaml_guides_action_inputs():
     )
     assert stt_fields["model"]["selector"]["select"]["custom_value"] is True
     assert stt_fields["language"]["selector"]["select"]["custom_value"] is True
-    assert stt_fields["language"]["selector"]["select"]["options"] == [
-        {"label": option["label"], "value": option["value"]}
-        for option in STT_LANGUAGE_OPTIONS
-    ]
+    assert stt_fields["language"]["selector"]["select"]["options"] == []
 
     assert services["clear_cache"]["fields"]["config_entry_id"]["required"] is True
     assert (
@@ -1531,13 +1529,16 @@ async def test_config_flow_dynamic_model_and_locale_fallback_branches(monkeypatc
     assert "troy" in voice_options_for_model("custom-orpheus")
     assert voice_options_for_model("custom-model")
     assert stt_language_default(None) == DEFAULT_STT_LANGUAGE
-    assert stt_language_default("en_AU") == "en"
-    assert stt_language_default("es-MX") == "es-ES"
+    assert stt_language_default("en_AU") == "en-AU"
+    assert stt_language_default("es-MX") == "es-MX"
     assert stt_language_default("id") == "id-ID"
     assert stt_language_default("id_ID") == "id-ID"
     assert stt_language_default("xx-YY") == DEFAULT_STT_LANGUAGE
     assert "id-ID" in STT_LANGUAGES
-    assert {"value": "id-ID", "label": "Indonesian"} in STT_LANGUAGE_OPTIONS
+    assert {
+        "value": "id-ID",
+        "label": "Indonesian — Bahasa Indonesia",
+    } in STT_LANGUAGE_OPTIONS
 
     flow = config_flow.GroqServiceSubentryFlow()
     flow.hass = DummyHass()

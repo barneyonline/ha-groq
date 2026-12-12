@@ -1,0 +1,103 @@
+{
+    "config_subentries": {
+        "speech_to_text": {
+            "entry_type": "음성 인식",
+            "initiate_flow": {
+                "user": "음성 인식 추가",
+                "reconfigure": "음성 인식 재설정"
+            },
+            "abort": {
+                "reconfigure_successful": "음성 인식 서비스를 업데이트했습니다.",
+                "no_compatible_models": "이 Groq 계정에는 이 서비스와 호환되는 활성 모델이 없습니다. Groq Console에서 모델 접근 권한을 확인한 후 다시 시도하세요.",
+                "model_unavailable": "선택한 모델은 더 이상 이 서비스에서 사용할 수 없습니다. 설정을 처음부터 다시 시작하고 사용 가능한 모델을 선택하세요."
+            },
+            "error": {
+                "prompt_too_long": "최대 {max_length}자입니다. Groq는 약 224개의 토큰만 읽습니다."
+            },
+            "step": {
+                "speech_to_text": {
+                    "title": "음성 인식",
+                    "data": {
+                        "name": "이름",
+                        "model": "모델",
+                        "language": "언어",
+                        "prompt": "어휘 및 문맥",
+                        "protect_free_tier": "무료 요금제 보호"
+                    },
+                    "data_description": {
+                        "name": "이 음성 인식 서비스를 쉽게 구분할 수 있는 이름입니다.",
+                        "model": "오디오를 텍스트로 변환하는 데 사용할 Groq Whisper 모델입니다.",
+                        "language": "녹음 언어입니다. 가능한 경우 Home Assistant의 언어를 기본값으로 사용합니다.",
+                        "prompt": "녹음 언어로 이름과 전문 용어가 포함된 짧은 문장을 작성하세요. 무음 구간에 명령어가 텍스트로 나타날 수 있으므로 명령어는 쓰지 마세요.",
+                        "protect_free_tier": "Groq에서 요청 수 또는 토큰 한도에 도달했다고 알리면 Home Assistant는 Groq가 지정한 초기화 시각까지 이 서비스의 요청만 일시 중지합니다."
+                    }
+                }
+            }
+        }
+    },
+    "entity": {
+        "stt": {
+            "speech_to_text": {
+                "name": "음성 인식"
+            }
+        }
+    },
+    "services": {
+        "transcribe_audio": {
+            "name": "오디오를 텍스트로 변환",
+            "description": "설정된 Groq 음성 인식 서비스로 오디오 파일을 텍스트로 변환합니다.",
+            "fields": {
+                "config_entry_id": {
+                    "name": "Groq 계정",
+                    "description": "사용할 Groq 계정입니다. 설정된 Groq 계정이 하나뿐이면 비워 두세요."
+                },
+                "service_id": {
+                    "name": "Groq 서비스",
+                    "description": "설정된 음성 인식 서비스 중 사용할 서비스를 선택하세요. 통합 구성요소가 실행 중이면 Home Assistant가 불러온 Groq 서비스를 드롭다운 목록에 표시합니다."
+                },
+                "audio_file": {
+                    "name": "오디오 파일",
+                    "description": "Home Assistant 미디어에서 오디오 파일을 선택하세요. 로컬 경로를 사용하는 경우 비워 두세요."
+                },
+                "audio_path": {
+                    "name": "로컬 오디오 경로",
+                    "description": "로컬 오디오 파일 경로를 지정할 수 있습니다. Home Assistant의 allowlist_external_dirs에서 허용한 경로여야 합니다. 미디어에서 파일을 선택한 경우 비워 두세요."
+                },
+                "model": {
+                    "name": "모델",
+                    "description": "다른 Groq 음성 인식 모델을 지정할 수 있습니다. 생략하면 선택한 서비스의 모델을 사용합니다."
+                },
+                "language": {
+                    "name": "언어",
+                    "description": "생략하면 서비스 언어를 사용합니다."
+                },
+                "prompt": {
+                    "name": "어휘 및 문맥",
+                    "description": "음성 인식에 참고할 문맥이나 표기를 입력할 수 있습니다. 생략하면 선택한 서비스의 어휘 및 문맥을 사용합니다."
+                },
+                "response_format": {
+                    "name": "응답 형식",
+                    "description": "JSON은 텍스트를 반환합니다. 상세 JSON은 시간 정보와 음성 품질 메타데이터도 반환합니다."
+                },
+                "timestamp_granularities": {
+                    "name": "타임스탬프",
+                    "description": "단어별 또는 구간별 타임스탬프를 선택하세요. 둘 다 선택할 수 있습니다. 상세 JSON이 필요합니다."
+                }
+            }
+        }
+    },
+    "selector": {
+        "transcription_format": {
+            "options": {
+                "json": "JSON",
+                "verbose_json": "상세 JSON"
+            }
+        },
+        "timestamp_granularities": {
+            "options": {
+                "word": "단어",
+                "segment": "구간"
+            }
+        }
+    }
+}
