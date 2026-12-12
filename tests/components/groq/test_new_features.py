@@ -703,6 +703,7 @@ async def test_real_chat_log_streams_and_executes_only_completed_exposed_tools(
     assert any(item.role == "tool_result" for item in log.content)
     assert log.content[-1].native["citations"][0]["url"] == "https://example.com"
     assert client.usage.values["text"]["requests"] == 2
+    assert client.usage.timings["conversation"]["attempts"] == 1
     assert client.usage.values["text"]["total_tokens"] == 8
     assert all(payload["stream"] for payload in client._session.calls)
     assert client._session.calls[0]["tools"][-1] == {"type": "browser_search"}
@@ -807,9 +808,9 @@ async def test_search_actions_inherit_override_validate_and_do_not_cache(
 async def test_structured_ai_task_rejects_browser_search_before_tools(hass):
     from homeassistant.components.ai_task import GenDataTask
 
-    client = SimpleNamespace(
-        async_generate_text=AsyncMock(), async_generate_structured=AsyncMock()
-    )
+    client = GroqApiClient(hass, api_key="fake")
+    client.async_generate_text = AsyncMock()
+    client.async_generate_structured = AsyncMock()
     entity = GroqAITaskEntity(
         hass, DummyEntry(), {"model": MODEL, "browser_search": True}, client
     )
@@ -825,6 +826,7 @@ async def test_structured_ai_task_rejects_browser_search_before_tools(hass):
     assert err.value.translation_key == "browser_search_structured_output"
     client.async_generate_text.assert_not_called()
     client.async_generate_structured.assert_not_called()
+    assert client.usage.timings["ai_task"]["attempts"] == 1
 
 
 @pytest.mark.asyncio

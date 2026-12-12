@@ -18,6 +18,7 @@ from custom_components.groq.tts import (
     _split_tts_text,
     _tts_input_chunks,
 )
+from custom_components.groq.usage import GroqUsage
 
 from .unit_helpers import unit_hass_data
 
@@ -886,6 +887,7 @@ def test_tts_input_chunks_rejects_vocal_directions_that_fill_limit():
 
 class DummyClient:
     def __init__(self):
+        self.usage = GroqUsage()
         self.calls = []
 
     async def async_synthesize_speech(self, request):

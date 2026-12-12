@@ -14,6 +14,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.groq import services
+from custom_components.groq.api import GroqApiClient
 from custom_components.groq.const import MAX_STT_PROMPT_LENGTH
 from custom_components.groq.diagnostics import async_get_config_entry_diagnostics
 from custom_components.groq.feature_registry import GroqFeature, GroqFeatureRegistry
@@ -23,6 +24,7 @@ from custom_components.groq.flow_schemas import (
 )
 from custom_components.groq.model_registry import GroqModelRegistry
 from custom_components.groq.stt import GroqSTTEntity
+from custom_components.groq.usage import GroqUsage
 
 from .test_foundation import DummyEntry
 
@@ -229,8 +231,9 @@ async def test_reconfigure_service_saves_hungarian_language(
     "service_data, expected",
     [({"prompt": PROMPT}, PROMPT), ({}, None)],
 )
-async def test_assist_pipeline_sends_the_saved_prompt(service_data, expected):
-    client = Mock(async_transcribe_audio=AsyncMock(return_value="Recognized"))
+async def test_assist_pipeline_sends_the_saved_prompt(hass, service_data, expected):
+    client = GroqApiClient(hass, api_key="fake")
+    client.async_transcribe_audio = AsyncMock(return_value="Recognized")
     entity = GroqSTTEntity(DummyEntry(), {"model": MODEL, **service_data}, client)
 
     async def stream():
@@ -249,6 +252,7 @@ async def test_assist_pipeline_sends_the_saved_prompt(service_data, expected):
     )
 
     assert result.result is stt.SpeechResultState.SUCCESS
+    assert client.usage.timings["stt"]["attempts"] == 1
     assert client.async_transcribe_audio.call_args.kwargs["prompt"] == expected
 
 
@@ -267,6 +271,7 @@ async def test_audio_actions_resolve_the_prompt(
     hass, monkeypatch, translate, extra, expected
 ):
     client = Mock(
+        usage=GroqUsage(),
         async_transcribe_audio=AsyncMock(return_value="Hello"),
         async_transcribe_audio_result=AsyncMock(return_value={"text": "Hello"}),
     )

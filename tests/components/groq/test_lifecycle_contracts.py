@@ -31,6 +31,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.intent import IntentResponseType
+from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import (
@@ -71,7 +72,7 @@ from custom_components.groq.repairs import (
     async_reconcile_entry_issues,
     async_reconcile_startup_issues,
 )
-from custom_components.groq.runtime import build_runtime
+from custom_components.groq.runtime import SETUP_STATS, build_runtime
 from custom_components.groq.services import _ensure_model
 from custom_components.groq.sensor import SENSOR_KEYS
 from custom_components.groq.subentries import (
@@ -80,6 +81,7 @@ from custom_components.groq.subentries import (
 )
 from custom_components.groq.text_generation import service_unique_id
 from custom_components.groq.tts import GroqTTSEntity
+from custom_components.groq.usage import GroqUsage
 
 from .test_foundation import DummyResponse, DummySession
 from .test_transport_architecture import Response
@@ -168,7 +170,7 @@ async def test_mixed_assist_tool_sets_require_an_admin(
     stored_service["data"][CONF_LLM_HASS_API] = ["assist", "homeassistant"]
     entry = account(hass, services=[stored_service])
     service = service_data_for_type(entry, "text_generation")[0]
-    client = Mock(spec=GroqApiClient)
+    client = Mock(spec=GroqApiClient, usage=GroqUsage())
     agent = GroqConversationEntity(hass, entry, service, client)
     log = ChatLog(hass, "shared-assist")
     user_input = ConversationInput(
@@ -261,10 +263,21 @@ async def test_setup_retry_recovers_through_home_assistant(hass):
         assert not entry.update_listeners
         assert not er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
         assert not hass.config_entries.flow.async_progress()
+        setup = (await async_get_config_entry_diagnostics(hass, entry))["summary"][
+            "setup"
+        ]
+        assert setup["attempts"] == 1
+        assert setup["completed"] == 0
+        assert dt_util.parse_datetime(setup["last_started_utc"]) is not None
         session.offline = False
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=1))
         await hass.async_block_till_done(wait_background_tasks=True)
         assert entry.state is ConfigEntryState.LOADED
+        recovered = (await async_get_config_entry_diagnostics(hass, entry))["summary"][
+            "setup"
+        ]
+        assert recovered["attempts"] == 2
+        assert recovered["completed"] == 1
         assert len(entry.update_listeners) == 1
         entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
         assert len(entities) == 9
@@ -342,8 +355,6 @@ async def test_setup_authentication_error_for_current_credentials_starts_reauth(
 
 
 async def test_failed_platform_unload_preserves_runtime_and_descriptions(hass):
-    from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
-
     entry = account(hass, services=[text_service()])
     session = LifecycleSession()
     with patch(
@@ -1583,8 +1594,6 @@ async def test_setup_registers_only_services_reserved_before_entry_edit(hass, fe
 
 async def test_dropdown_omits_unreserved_account_during_discovery(hass):
     """A parallel refresh cannot publish an account that later fails setup."""
-    from homeassistant.helpers.service import SERVICE_DESCRIPTION_CACHE
-
     assert await async_setup_component(hass, "groq", {})
     first = account(hass, services=[text_service()])
     second = account(hass, entry_id="account-b", services=[text_service()])
@@ -1971,6 +1980,7 @@ async def test_flat_tts_model_override_repair_survives_unrelated_subentry_remova
     assert await entity.async_get_tts_audio(
         "Hello", "en", {"model": override_model, "voice": "fahad"}
     ) == (None, None)
+    assert runtime.client.usage.timings["tts"]["attempts"] == 1
     ((key, issue),) = own_issues(hass).items()
     assert issue.data["model"] == override_model
     ir.async_ignore_issue(hass, *key, True)
@@ -2318,10 +2328,15 @@ async def test_real_account_setup_unload_reload_and_removal(hass):
         assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         assert entry.runtime_data is not first_runtime
+        setup = (await async_get_config_entry_diagnostics(hass, entry))["summary"][
+            "setup"
+        ]
+        assert setup["attempts"] == setup["completed"] == 2
         async_create_model_access_issue(hass, TEXT_MODEL, entry_id=entry.entry_id)
         assert await hass.config_entries.async_remove(entry.entry_id)
         await hass.async_block_till_done()
         assert not own_issues(hass)
+        assert entry.entry_id not in hass.data[SETUP_STATS]
 
 
 async def test_reconcile_legacy_and_invalid_persistent_issue_metadata(hass):
@@ -2651,7 +2666,6 @@ async def test_sensor_rename_calls_parent_without_resubscribing(hass):
     from homeassistant.components.sensor import SensorEntity
 
     from custom_components.groq.sensor import GroqUsageSensor, SENSORS
-    from custom_components.groq.usage import GroqUsage
 
     usage = GroqUsage()
     entity = GroqUsageSensor(
@@ -3342,26 +3356,29 @@ async def test_action_routing_and_inherited_stops(hass, stop_source):
         request = await assist_request(hass, entry, selected)
         await client.async_generate_text(request)
         assert session.requests[-1][1]["json"]["stop"] == ["END", "STOP"]
+        cases = (
+            ({}, ["END", "STOP"]),
+            (
+                {"request_body_options": {}},
+                "OLD" if stop_source == "account_body" else ["END", "STOP"],
+            ),
+            (
+                {"request_body_options": {"frequency_penalty": 0.5}},
+                "OLD" if stop_source == "account_body" else ["END", "STOP"],
+            ),
+            ({"stop": "one\ntwo"}, "one\ntwo"),
+            ({"stop": ["one", "two"]}, ["one", "two"]),
+        )
         for action in ("generate_text", "generate_structured"):
-            for override, expected in (
-                ({}, ["END", "STOP"]),
-                (
-                    {"request_body_options": {}},
-                    "OLD" if stop_source == "account_body" else ["END", "STOP"],
-                ),
-                (
-                    {"request_body_options": {"frequency_penalty": 0.5}},
-                    "OLD" if stop_source == "account_body" else ["END", "STOP"],
-                ),
-                ({"stop": "one\ntwo"}, "one\ntwo"),
-                ({"stop": ["one", "two"]}, ["one", "two"]),
-            ):
+            before = client.usage.timings.get(action, {}).get("attempts", 0)
+            for override, expected in cases:
                 await call_generation_action(
                     hass, action, service_id="other", **override
                 )
                 payload = session.requests[-1][1]["json"]
                 assert payload["stop"] == expected
                 assert "tools" not in payload
+            assert client.usage.timings[action]["attempts"] == before + len(cases)
 
 
 @pytest.mark.parametrize(
@@ -3574,3 +3591,83 @@ async def test_migration_preserves_chained_and_swapped_ids(hass, first_alias):
             )
             assert registry.async_get(entity_id).device_id == device_id
             assert hass.states.get(entity_id) is not None
+
+
+async def test_catalogue_deadline_retries_without_partial_setup(hass):
+    entry = account(hass, services=[text_service()])
+    response = PausedProviderResponse(200, {"data": []})
+    with (
+        patch("custom_components.groq.runtime.SETUP_MODELS_TIMEOUT", 0),
+        patch("custom_components.groq.api.async_get_clientsession") as session,
+    ):
+        session.return_value.request.return_value = response
+        async with asyncio.timeout(5):
+            assert not await hass.config_entries.async_setup(entry.entry_id)
+        assert response.started.is_set()
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        assert not entry.update_listeners
+        assert not er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+
+
+async def test_metadata_update_keeps_runtime_and_timings(hass):
+    service = text_service(model="openai/gpt-oss-20b")
+    service["data"]["prompt_caching"] = True
+    entry = account(hass, services=[service])
+    async with loaded_accounts(hass, entry) as session:
+        runtime = entry.runtime_data
+        await call_generation_action(hass)
+        hass.config_entries.async_update_entry(entry, title="Renamed account")
+        await hass.async_block_till_done()
+        assert entry.runtime_data is runtime
+        description = hass.data[SERVICE_DESCRIPTION_CACHE][("groq", "generate_text")]
+        choices = description["fields"]["service_id"]["selector"]["select"]["options"]
+        assert choices[0]["label"].startswith("Renamed account - Text service")
+        assert (await call_generation_action(hass))["cached"] is True
+        assert len(session.requests) == 2
+        diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+        timings = diagnostics["summary"]["operation_timings"]
+        assert set(timings) == {"setup_catalogue", "generate_text"}
+        assert diagnostics["summary"]["setup"]["attempts"] == 1
+        assert timings["setup_catalogue"]["attempts"] == 1
+        assert timings["generate_text"]["attempts"] == 2
+        for stats in timings.values():
+            assert stats["max_seconds"] >= stats["last_seconds"] >= 0
+
+
+async def test_title_change_during_discovery_uses_one_setup(hass):
+    """Metadata changes should not restart a pending catalogue request."""
+    entry = account(hass, services=[text_service()])
+    paused = PausedProviderResponse(200, {"data": [{"id": TEXT_MODEL}]})
+    with patch("custom_components.groq.api.async_get_clientsession") as session:
+        session.return_value.request.return_value = paused
+        setup = asyncio.create_task(hass.config_entries.async_setup(entry.entry_id))
+        try:
+            await asyncio.wait_for(paused.started.wait(), timeout=5)
+            hass.config_entries.async_update_entry(entry, title="During discovery")
+            await asyncio.sleep(0)
+        finally:
+            paused.release.set()
+            assert await setup
+        await hass.async_block_till_done()
+        session.return_value.request.assert_called_once()
+        cache = hass.data[SERVICE_DESCRIPTION_CACHE]
+        field = cache["groq", "generate_text"]["fields"]["service_id"]
+        assert field["selector"]["select"]["options"][0]["label"].startswith(
+            "During discovery - "
+        )
+        assert hass.data[SETUP_STATS][entry.entry_id].completed == 1
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_queued_title_and_options_edits_reload_once(hass):
+    """One fresh runtime applies all edits queued before reload begins."""
+    entry = account(hass, services=[text_service()])
+    async with loaded_accounts(hass, entry) as session:
+        previous = entry.runtime_data
+        hass.config_entries.async_update_entry(entry, title="Updated account")
+        hass.config_entries.async_update_entry(entry, options={"cache_size": 7})
+        await hass.async_block_till_done()
+        assert entry.runtime_data is not previous
+        assert entry.runtime_data.configuration_is_current()
+        assert len(session.requests) == 2
+        assert hass.data[SETUP_STATS][entry.entry_id].completed == 2

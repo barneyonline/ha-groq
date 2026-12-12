@@ -317,6 +317,36 @@ count as requests. Counters reset on integration reload or Home Assistant restar
 missing provider measurements remain unknown. Updates are pushed without polling
 or extra API calls, and sensors retain no prompts, responses, or source URLs.
 
+The response-time sensor uses Groq’s reported processing time. For elapsed time
+inside the integration, download the account diagnostics and open
+`summary.operation_timings`. Each operation shows its attempt count, last
+duration and longest duration in seconds since setup.
+
+Timing covers Assist, AI Tasks, speech recognition and synthesis, plus six
+actions — `generate_text`, `generate_structured`, `analyze_image`,
+`extract_text_from_image`, `transcribe_audio` and `translate_audio`.
+Account maintenance actions (`clear_cache` and `list_models`, including
+manual refreshes) do not produce timings.
+
+Action timing begins once the integration selects an account. Earlier routing errors
+are excluded. Timings include failures and cancellations after selection,
+local cache hits, network waits and local work such as audio conversion.
+Assist timing includes tool rounds. Speech recognition includes
+receiving the input stream. Speech synthesis ends before playback. Calls handled
+entirely by Home Assistant’s own cache never reach the integration.
+
+Timing data is grouped by operation across the account and contains no request
+content. To check for repeated setup, look at `summary.setup`. It shows how
+many times setup started and completed, plus the last start time in UTC.
+These counts include retries and reloads. They reset when Home Assistant
+restarts or the account is removed.
+
+The `setup_catalogue` measurement covers discovery for the loaded runtime.
+Earlier failed attempts count toward `summary.setup`, but their individual
+durations are discarded. The integration allows eight seconds for this check
+during setup. If it times out, Home Assistant retries setup automatically.
+Normal requests keep their existing timeouts.
+
 Renaming a usage sensor updates its entity ID in place and preserves its
 measurements and update subscription. Updates stop when Home Assistant unloads
 the sensor or its account.

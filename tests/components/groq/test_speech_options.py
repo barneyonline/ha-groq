@@ -17,6 +17,7 @@ from custom_components.groq.audio_files import AudioResourceBudget
 from custom_components.groq.feature_registry import GroqFeature, GroqFeatureRegistry
 from custom_components.groq.model_registry import GroqModelRegistry
 from custom_components.groq.tts import GroqTTSEntity
+from custom_components.groq.usage import GroqUsage
 
 from .test_foundation import DummyEntry, service_call
 from .test_groq import DummyClient
@@ -58,6 +59,7 @@ async def test_long_recording_action(hass, monkeypatch, tmp_path):
     transcribe = AsyncMock(side_effect=["The back door.", "Back door is open"])
     runtime = SimpleNamespace(
         client=SimpleNamespace(
+            usage=GroqUsage(),
             async_transcribe_audio=transcribe,
             can_update_repairs=False,
             audio_resource_budget=AudioResourceBudget(),
@@ -88,11 +90,16 @@ async def test_long_recording_action(hass, monkeypatch, tmp_path):
     handler = services._handle_transcribe_audio(hass)
     inputs = {"service_id": "speech", "audio_file": str(path)}
     with pytest.raises(HomeAssistantError):
-        await handler(service_call(inputs))
+        await handler(service_call(inputs, service="transcribe_audio"))
     inputs = services.TRANSCRIBE_AUDIO_SCHEMA({**inputs, "long_recording": True})
     with pytest.raises(HomeAssistantError, match="Long recordings"):
-        await handler(service_call({**inputs, "response_format": "verbose_json"}))
-    result = await handler(service_call(inputs))
+        await handler(
+            service_call(
+                {**inputs, "response_format": "verbose_json"},
+                service="transcribe_audio",
+            )
+        )
+    result = await handler(service_call(inputs, service="transcribe_audio"))
     assert result["filename"] == "a.wav"
     assert result["text"] == "The back door is open"
     assert transcribe.await_count == 2
@@ -107,7 +114,7 @@ async def test_long_recording_action(hass, monkeypatch, tmp_path):
             assert chunk.readframes(2) == expected
     path.write_bytes(b"x" * 7)
     with pytest.raises(HomeAssistantError):
-        await handler(service_call(inputs))
+        await handler(service_call(inputs, service="transcribe_audio"))
     spawn.assert_awaited_once()
 
 

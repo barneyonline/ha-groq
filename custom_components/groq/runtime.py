@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from weakref import WeakValueDictionary
@@ -48,6 +50,8 @@ from .text_generation import service_model, service_prompt_caching
 from .tool_admission import ToolCallSlots
 from .types import GroqConfigEntry
 
+SETUP_MODELS_TIMEOUT = 8
+
 CONF_PROMPT_CACHE_SIZE = "prompt_cache_size"
 CONF_PROMPT_CACHE_TTL = "prompt_cache_ttl"
 
@@ -68,10 +72,23 @@ def _start_runtime_reauth(hass: HomeAssistant, entry: GroqConfigEntry) -> None:
 
 
 @dataclass(slots=True)
+class SetupStats:
+    """Account setup totals for the current Home Assistant process."""
+
+    attempts: int = 0
+    completed: int = 0
+    last_started_utc: str = ""
+
+
+SETUP_STATS: HassKey[dict[str, SetupStats]] = HassKey("groq_setup_stats")
+
+
+@dataclass(slots=True)
 class GroqRuntimeData:
     """Shared runtime objects for one Groq config entry."""
 
     client: GroqApiClient
+    configuration_is_current: Callable[[], bool]
     model_registry: GroqModelRegistry
     feature_registry: GroqFeatureRegistry
     rate_limiter: GroqRateLimiter
@@ -146,6 +163,7 @@ def build_runtime(hass: HomeAssistant, entry: GroqConfigEntry) -> GroqRuntimeDat
     # A retired client still holds its pool until its active tools finish.
     tool_pools = hass.data.setdefault(_TOOL_SLOTS, WeakValueDictionary())
     tool_slots = tool_pools.setdefault(entry.entry_id, ToolCallSlots())
+    original_unique_id = getattr(entry, "unique_id", None)
     original_data, original_options = entry.data, entry.options
     original_subentries = getattr(entry, "subentries", None)
     original_service_data = tuple(
@@ -153,11 +171,12 @@ def build_runtime(hass: HomeAssistant, entry: GroqConfigEntry) -> GroqRuntimeDat
         for subentry in (original_subentries or {}).values()
     )
 
-    def repair_context_is_current() -> bool:
+    def configuration_is_current() -> bool:
         # Core marks the entry disabled before awaiting platform unload and
         # replaces configuration mappings before update listeners run.
         return (
             getattr(entry, "disabled_by", None) is None
+            and getattr(entry, "unique_id", None) == original_unique_id
             and entry.data is original_data
             and entry.options is original_options
             and getattr(entry, "subentries", None) is original_subentries
@@ -177,8 +196,9 @@ def build_runtime(hass: HomeAssistant, entry: GroqConfigEntry) -> GroqRuntimeDat
             audio_resource_budget=audio_resource_budget,
             tool_slots=tool_slots,
             auth_failure_callback=lambda: _start_runtime_reauth(hass, entry),
-            repair_context_is_current=repair_context_is_current,
+            repair_context_is_current=configuration_is_current,
         ),
+        configuration_is_current=configuration_is_current,
         model_registry=GroqModelRegistry(),
         feature_registry=GroqFeatureRegistry(enabled_features),
         rate_limiter=rate_limiter,
@@ -199,10 +219,10 @@ async def async_hydrate_runtime_model_registry(
     if not entry_value(entry, CONF_API_KEY):
         return
     try:
-        runtime.model_registry = GroqModelRegistry(
-            await runtime.client.async_list_models(hydrate=hydrate_details),
-            include_built_ins=False,
-        )
+        async with asyncio.timeout(SETUP_MODELS_TIMEOUT if raise_not_ready else None):
+            with runtime.client.usage.measure("setup_catalogue"):
+                models = await runtime.client.async_list_models(hydrate=hydrate_details)
+        runtime.model_registry = GroqModelRegistry(models, include_built_ins=False)
     except ConfigEntryAuthFailed:
         raise
     except (GroqApiError, GroqResponseError, TimeoutError) as err:
