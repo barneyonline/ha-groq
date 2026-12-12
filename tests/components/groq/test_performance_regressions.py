@@ -962,9 +962,9 @@ async def test_speech_queued_before_cache_fill_reuses_completed_result(monkeypat
 
 
 @pytest.mark.asyncio
-async def test_audio_spool_budget_released_after_overflow_and_success(monkeypatch):
+async def test_audio_resource_budget_released_after_overflow_and_success(monkeypatch):
     monkeypatch.setattr(audio_files, "MAX_AUDIO_SPOOL_BYTES", 8)
-    budget = audio_files.AudioSpoolBudget()
+    budget = audio_files.AudioResourceBudget()
 
     async def chunks(*values):
         for value in values:
@@ -994,7 +994,7 @@ async def test_audio_spool_stays_charged_until_failed_removal_succeeds(
     entry = MockConfigEntry(domain="groq", data={"api_key": "fixture"})
     entry.add_to_hass(hass)
     client = runtime.build_runtime(hass, entry).client
-    budget = client.audio_spool_budget
+    budget = client.audio_resource_budget
     real_remove = audio_files.shutil.rmtree
     failed_path = None
 
@@ -1019,7 +1019,7 @@ async def test_audio_spool_stays_charged_until_failed_removal_succeeds(
         assert budget.used == 6
         assert "fixture denied removal" in caplog.text
         await client.async_shutdown()
-        budget = runtime.build_runtime(hass, entry).client.audio_spool_budget
+        budget = runtime.build_runtime(hass, entry).client.audio_resource_budget
         with pytest.raises(GroqApiError, match="temporary audio storage"):
             async with audio_files.async_audio_chunk_paths(
                 hass, chunks(b"123"), budget

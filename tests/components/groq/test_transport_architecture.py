@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -29,6 +30,7 @@ from custom_components.groq.errors import (
     GroqRateLimitExceeded,
     safe_error_payload,
 )
+from custom_components.groq.model_registry import GroqModel
 from custom_components.groq.rate_limit import (
     GroqRateLimiter,
     GroqRateLimitInfo,
@@ -74,7 +76,7 @@ async def test_ffmpeg_pipe_failure_kills_and_reaps_process():
         ),
         pytest.raises(HomeAssistantError, match="pipe I/O"),
     ):
-        await tts.GroqTTSEntity._async_run_ffmpeg(
+        await tts.GroqTTSEntity._async_execute_ffmpeg(
             SimpleNamespace(), ["ffmpeg"], create_repair=False
         )
     process.kill.assert_called_once()
@@ -1029,7 +1031,7 @@ async def test_ffmpeg_failure_closes_paused_real_pipe(monkeypatch, end):
     try:
         async with asyncio.timeout(5):
             task = asyncio.create_task(
-                tts.GroqTTSEntity._async_run_ffmpeg(
+                tts.GroqTTSEntity._async_execute_ffmpeg(
                     SimpleNamespace(), cmd, create_repair=False
                 )
             )
@@ -1092,7 +1094,9 @@ async def test_ffmpeg_cleanup_releases_inherited_pipes(tmp_path, monkeypatch, en
     if end == "timeout":
         monkeypatch.setattr(tts, "FFMPEG_TIMEOUT_SECONDS", 0.05)
     task = asyncio.create_task(
-        tts.GroqTTSEntity._async_run_ffmpeg(SimpleNamespace(), cmd, create_repair=False)
+        tts.GroqTTSEntity._async_execute_ffmpeg(
+            SimpleNamespace(), cmd, create_repair=False
+        )
     )
     try:
         await asyncio.wait_for(exited.wait(), 3)
@@ -1257,3 +1261,69 @@ async def test_dense_cache_entry_uses_executor_for_json_separators(hass, monkeyp
     assert len(encode_jobs) == 1
     assert cache.size_bytes == size
     assert await cache.async_get(hass, "key") == response
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 403])
+async def test_model_refresh_stops_admission_on_auth_failure(status: int) -> None:
+    rows: list[dict[str, Any]] = [{"id": str(index)} for index in range(40)]
+    rows[0].update(context_window=100, max_completion_tokens=10)
+    started: list[str] = []
+    ready = asyncio.Event()
+    cleaning = asyncio.Event()
+    sibling_finished = asyncio.Event()
+
+    class Detail(Response):
+        async def __aenter__(self) -> "Detail":
+            if self.status == status:
+                await ready.wait()
+            else:
+                await cleaning.wait()
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            if self.status == status:
+                cleaning.set()
+                await sibling_finished.wait()
+            else:
+                sibling_finished.set()
+            await super().__aexit__(*args)
+
+    class Catalog:
+        def request(self, method: str, url: str, **kwargs: Any) -> Response:
+            if url.endswith("/models"):
+                return Response(body=json.dumps({"data": rows}).encode())
+            model_id = url.rsplit("/", 1)[-1]
+            started.append(model_id)
+            if len(started) == api.MODEL_DETAIL_CONCURRENCY:
+                ready.set()
+            if model_id == "1":
+                return Detail(status=status)
+            return Detail(
+                body=json.dumps({"id": model_id, "context_window": 200}).encode()
+            )
+
+    client = GroqApiClient(Hass(), api_key="fixture", session=Catalog())
+    models = await asyncio.wait_for(client.async_list_models(), 3)
+    assert len(started) == api.MODEL_DETAIL_CONCURRENCY
+    assert [model.model_id for model in models] == [row["id"] for row in rows]
+    assert models[0].context_window == 100
+    assert models[1].context_window is None
+    assert models[2].context_window == 200
+    assert models[-1].context_window is None
+
+
+@pytest.mark.asyncio
+async def test_complete_catalog_skips_detail_workers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = GroqApiClient(Hass(), api_key="fixture")
+    models = [
+        GroqModel(str(i), context_window=100, max_completion_tokens=5)
+        for i in range(256)
+    ]
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            asyncio, "create_task", lambda *_: pytest.fail("unexpected worker")
+        )
+        assert await client._async_hydrate_models(models) == models

@@ -122,7 +122,7 @@ their dismissals when you re-enable the account.
 <details>
 <summary>Compatibility and service limits</summary>
 
-Groq is a cloud service. Models and request options vary by account and can change. Long TTS uses additional CPU and API quota. Local media and audio actions retain administrator and allowed-path restrictions.
+Groq is a cloud service. Models and request options vary by account and can change. Long TTS uses additional CPU and API quota. Each account runs up to two FFmpeg processes at a time. Up to 32 more audio jobs can wait for a slot. Further jobs fail while the queue is full. Local media and audio actions retain administrator and allowed-path restrictions.
 
 Actions require a loaded Groq account. Text requests already sent to Groq can still return their results after unload, while the retired account's local usage and response cache stay cleared.
 

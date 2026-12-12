@@ -23,7 +23,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .api import GroqApiClient, SpeechRequest, async_preload_clientsession_helper
 from .async_utils import RequestFlight
 from .audio_files import (
-    AudioSpoolBudget,
+    AudioResourceBudget,
     async_audio_chunk_paths,
     async_communicate_audio,
     async_stop_audio_process,
@@ -53,7 +53,7 @@ from .const import (
     UNIQUE_ID,
 )
 from .entity import service_device_info
-from .errors import translated_error
+from .errors import GroqApiError, translated_error
 from .repairs import (
     async_create_ffmpeg_missing_issue,
     async_delete_ffmpeg_missing_issue,
@@ -358,10 +358,10 @@ class GroqTTSEntity(TextToSpeechEntity):
     ) -> None:
         self.hass = hass
         self._client = client
-        self._audio_spool_budget = (
-            client.audio_spool_budget
+        self._audio_resource_budget = (
+            client.audio_resource_budget
             if isinstance(client, GroqApiClient)
-            else AudioSpoolBudget()
+            else AudioResourceBudget()
         )
         self._config = config
         self._service_data = service_data or {}
@@ -408,7 +408,22 @@ class GroqTTSEntity(TextToSpeechEntity):
         *,
         create_repair: bool = True,
     ) -> bytes:
-        """Run ffmpeg without blocking Home Assistant's event loop."""
+        """Hold an account slot from subprocess launch through cleanup."""
+        async with self._audio_resource_budget.ffmpeg_slot():
+            if isinstance(self._client, GroqApiClient):
+                self._client.ensure_open()
+            return await self._async_execute_ffmpeg(
+                cmd, input_bytes, create_repair=create_repair
+            )
+
+    async def _async_execute_ffmpeg(
+        self,
+        cmd: list[str],
+        input_bytes: bytes | None = None,
+        *,
+        create_repair: bool = True,
+    ) -> bytes:
+        """Run one admitted FFmpeg process and drain it on cancellation."""
         try:
             process = await asyncio.create_subprocess_exec(
                 *cmd,
@@ -842,6 +857,9 @@ class GroqTTSEntity(TextToSpeechEntity):
             async def postprocess(cmd: list[str], data: bytes | None = None) -> bytes:
                 try:
                     return await self._async_run_ffmpeg(cmd, data, create_repair=False)
+                except GroqApiError:
+                    # A full queue or retired client says nothing about FFmpeg.
+                    raise
                 except HomeAssistantError:
                     self._ffmpeg_capabilities.discard(
                         (output_format, normalize_audio, sample_rate)
@@ -855,7 +873,7 @@ class GroqTTSEntity(TextToSpeechEntity):
                     for index, request in enumerate(speech_requests, start=1)
                 )
                 async with async_audio_chunk_paths(
-                    self.hass, chunks, self._audio_spool_budget
+                    self.hass, chunks, self._audio_resource_budget
                 ) as paths:
                     log_synthesis_phase()
                     postprocess_start = time.monotonic()

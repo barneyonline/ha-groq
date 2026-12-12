@@ -10,6 +10,12 @@ All notable changes to this project will be documented in this file.
 - Expand Speech-to-Text to 44 languages and 66 locale choices in Assist, setup and `groq.transcribe_audio`. New services match regional settings such as Australian English and Brazilian Portuguese. Existing services keep their selected language.
 - Localise speech recognition fields and transcription controls in 28 additional locale files, with English fallback elsewhere. Translate the transcription action in 19 existing locales and show native language names alongside English.
 
+### 🔧 Improvements
+
+- Limit each account to two concurrent FFmpeg processes and 32 waiting jobs. Additional jobs fail while the queue is full.
+- Reduce memory use for cached inline images and skip repeated validation of duplicate citations.
+- Skip complete models during detail refresh and stop starting requests when authentication fails.
+
 ## v2.4.2 - 2026-12-11
 
 ### ✨ New features

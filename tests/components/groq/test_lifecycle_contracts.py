@@ -2583,6 +2583,8 @@ async def test_identical_cold_service_calls_share_only_cacheable_generation(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
+    decode = Mock(wraps=groq_services.b64decode)
+    monkeypatch.setattr(groq_services, "b64decode", decode)
     reached_cache = 0
     cached_response = groq_services._cached_response
 
@@ -2613,6 +2615,21 @@ async def test_identical_cold_service_calls_share_only_cacheable_generation(
             warm = await call()
         assert warm["cached"] is cache_enabled
         assert len(responses) == (1 if cache_enabled else callers + 1)
+        if action_name == "analyze_image":
+            assert decode.call_count == len(responses)
+            action_data["image_url"] = "data:image/png;base64,Yg=="
+            assert (await call())["cached"] is False
+            assert decode.call_count == len(responses)
+            before = len(responses)
+            for invalid in ("data:image/png;base64,!!!!", "data:image/png;base64"):
+                action_data["image_url"] = invalid
+                with pytest.raises(ServiceValidationError):
+                    await call()
+            monkeypatch.setattr(groq_services, "MAX_IMAGE_BYTES", 1)
+            action_data["image_url"] = "data:image/png;base64,YWJj"
+            with pytest.raises(ServiceValidationError):
+                await call()
+            assert len(responses) == before
         assert all(response.closed for response in responses)
     finally:
         release.set()

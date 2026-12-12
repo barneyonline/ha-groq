@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 from threading import get_ident
+from typing import Any
+from urllib.parse import SplitResult
 from unittest.mock import AsyncMock, Mock
 
 import probatio
@@ -789,3 +791,55 @@ async def test_sanitized_provider_json_failure_still_uses_validated_fallback(has
     assert len(session.calls) == 2
     assert session.calls[0]["json"]["response_format"]["type"] == "json_schema"
     assert "response_format" not in session.calls[1]["json"]
+
+
+def test_citations_validate_each_accepted_url_once_and_stop_at_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from custom_components.groq import citations
+
+    parsed = []
+    parse = citations.urlsplit
+
+    def track(url: str) -> SplitResult:
+        parsed.append(url)
+        return parse(url)
+
+    class UnreadResults(list):
+        def __iter__(self) -> Any:
+            pytest.fail("read beyond output limit")
+
+    monkeypatch.setattr(citations, "urlsplit", track)
+    urls = [f"https://example.test/{index}" for index in range(50)]
+    result = citations.extract_citations(
+        {
+            "annotations": [{"url": urls[0], "title": "first"}],
+            "citations": [urls[0]] * 4000 + urls[1:],
+            "executed_tools": [{"browser_results": UnreadResults()}],
+        }
+    )
+    assert parsed == urls
+    assert result[0]["title"] == "first"
+    assert [item["url"] for item in result] == urls
+
+
+def test_inline_image_cache_key_hashes_the_entire_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prefix = "data:image/png;base64," + "A" * (128 * 1024)
+    fields = {"prompt": "Describe", "image_url": prefix + "YQ=="}
+    dumps = json.dumps
+
+    def bounded_json(value: dict[str, str], **kwargs: Any) -> str:
+        assert len(value["image_url"]) == 64
+        return dumps(value, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", bounded_json)
+    key = services._cache_key("vision", fields)
+    assert fields["image_url"] == prefix + "YQ=="
+    assert services._cache_key("vision", dict(fields)) == key
+    assert (
+        services._cache_key("vision", {**fields, "image_url": prefix + "Yg=="}) != key
+    )
+    assert services._cache_key("vision", {**fields, "prompt": "Other"}) != key
+    assert services._cache_key("ocr", fields) != key

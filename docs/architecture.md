@@ -167,7 +167,9 @@ account-wide budget for audio and keys. Oversized items are returned without bei
 cached. Identical concurrent speech requests share a bounded owned task; cancellation
 of one waiter leaves another waiter intact, while the last cancellation or entry
 unload cancels and drains the work. Unrelated speech requests may run concurrently,
-up to eight owned synthesis tasks.
+up to eight owned synthesis tasks. Each account shares two FFmpeg slots across
+probes, conversion and stitching, with up to 32 waiting jobs. A running process holds its slot through cleanup,
+including when an account reloads.
 
 Provider rate headers support numeric and composite durations. The local guard
 uses exhausted quota windows rather than unrelated healthy windows. The existing
