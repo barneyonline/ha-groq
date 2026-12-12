@@ -30,10 +30,9 @@ from .const import (
     STT_LANGUAGES,
     UNIQUE_ID,
 )
-from .entity import service_device_info
+from .entity import service_device_info, service_entity_unique_id
 from .errors import GroqApiError
 from .runtime import async_get_runtime
-from .subentries import speech_entity_data
 from .types import GroqConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,7 +48,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up Groq Speech-to-Text entities."""
     runtime = await async_get_runtime(hass, config_entry)
-    for service_data in speech_entity_data(config_entry, FEATURE_SPEECH_TO_TEXT):
+    for service_data in runtime.services_by_type.get(FEATURE_SPEECH_TO_TEXT, ()):
         async_add_entities(
             [GroqSTTEntity(config_entry, service_data, runtime.client)],
             config_subentry_id=service_data.get(CONF_SUBENTRY_ID),
@@ -79,7 +78,7 @@ class GroqSTTEntity(stt.SpeechToTextEntity):
             or getattr(config_entry, "unique_id", None)
             or config_entry.entry_id
         )
-        self._attr_unique_id = f"{self._service_unique_id}_stt"
+        self._attr_unique_id = service_entity_unique_id(self._service_unique_id, "stt")
 
     @property
     def supported_languages(self) -> list[str]:

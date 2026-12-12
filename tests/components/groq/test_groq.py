@@ -194,6 +194,30 @@ class DummyOkJsonSession:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("content_type", ["audio/wav", "application/octet-stream"])
+async def test_synthesize_speech_empty_success_does_not_poison_cache(content_type):
+    class RecoveringSession:
+        calls = 0
+
+        def request(self, *args, **kwargs):
+            self.calls += 1
+            return DummyResponse(
+                200,
+                {"content-type": content_type},
+                b"" if self.calls == 1 else PCM_WAV_BYTES,
+            )
+
+    session = RecoveringSession()
+    client = GroqApiClient(DummyHass(), api_key=None, session=session)
+    request = SpeechRequest(text="hello", model="model", voice="voice")
+    with pytest.raises(api.GroqResponseError, match="empty speech audio"):
+        await client.async_synthesize_speech(request)
+    assert await client.async_synthesize_speech(request) == PCM_WAV_BYTES
+    assert await client.async_synthesize_speech(request) == PCM_WAV_BYTES
+    assert session.calls == 2
+
+
+@pytest.mark.asyncio
 async def test_synthesize_speech_non_audio_2xx():
     client = GroqApiClient(DummyHass(), api_key=None, session=DummyOkJsonSession())
     with pytest.raises(GroqApiError):

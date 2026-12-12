@@ -11,6 +11,27 @@ from referencing.exceptions import Unresolvable
 from .errors import translated_error
 from .model_registry import supports_strict_outputs
 
+STRUCTURED_RESPONSE_FORMAT_TYPES = frozenset({"json_object", "json_schema"})
+
+
+def response_format_type(value: object) -> str | None:
+    """Read the type from a response format object or a legacy string."""
+    if isinstance(value, dict):
+        value = value.get("type")
+    if not isinstance(value, str):
+        return None
+    return value.strip() or None
+
+
+def invalid_response_format(value: object) -> bool:
+    """A supplied response format must have a non-empty type."""
+    return value is not None and response_format_type(value) is None
+
+
+def requests_structured_output(value: object) -> bool:
+    """Check advanced response formats consistently across request paths."""
+    return response_format_type(value) in STRUCTURED_RESPONSE_FORMAT_TYPES
+
 
 def validate_json_schema_data(
     data: Any,
@@ -88,12 +109,13 @@ def strict_schema_compatible(schema: Any) -> bool:
 def validate_structured_options(payload: dict[str, Any]) -> None:
     """Reject incompatible structured options, including advanced body overrides."""
     response_format = payload.get("response_format")
-    if (
-        not isinstance(response_format, dict)
-        or response_format.get("type") != "json_schema"
-    ):
+    if response_format_type(response_format) != "json_schema":
         return
-    settings = response_format.get("json_schema")
+    settings = (
+        response_format.get("json_schema")
+        if isinstance(response_format, dict)
+        else None
+    )
     if payload.get("stream") or payload.get("tools"):
         key = "structured_incompatible"
         message = "Groq structured output cannot be used with streaming or tools."

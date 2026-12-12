@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Sized
 from contextvars import copy_context
 from dataclasses import dataclass, field, replace
@@ -13,7 +14,12 @@ from homeassistant.components import conversation
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import llm
 
-from .api import ChatCompletionResult, TextGenerationRequest, large_tool_arguments
+from .api import (
+    ChatCompletionResult,
+    TextGenerationRequest,
+    decode_finite_json,
+    large_tool_arguments,
+)
 from .attachments import (
     ImageAttachmentBudget,
     ImageAttachmentBudgetExceeded,
@@ -511,6 +517,20 @@ def _chat_log_tools(chat_log: conversation.ChatLog) -> list[dict[str, Any]] | No
     return [_format_tool(tool, custom_serializer) for tool in tools]
 
 
+def _has_nonfinite_number(arguments: dict[str, Any]) -> bool:
+    """Reject NaN, infinities and overflow in decoded or inline tool arguments."""
+    pending = list(arguments.values())
+    while pending:
+        value = pending.pop()
+        if isinstance(value, float) and not math.isfinite(value):
+            return True
+        if isinstance(value, dict):
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return False
+
+
 def _result_tool_calls(result: ChatCompletionResult) -> list[llm.ToolInput]:
     """Return Home Assistant tool inputs from a Groq chat completion result."""
     raw_tool_calls = result.tool_calls or []
@@ -519,33 +539,36 @@ def _result_tool_calls(result: ChatCompletionResult) -> list[llm.ToolInput]:
     call_ids: set[str] = set()
     for tool_call in raw_tool_calls:
         function = tool_call.get("function")
-        if not isinstance(function, dict):
-            continue
+        if tool_call.get("type", "function") != "function" or not isinstance(
+            function, dict
+        ):
+            raise GroqResponseError("Groq returned an invalid tool function")
         tool_name = function.get("name")
-        if not isinstance(tool_name, str):
-            continue
-        wire_arguments = function.get("arguments", {})
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            raise GroqResponseError("Groq returned an invalid tool name")
+        wire_arguments = function.get("arguments")
         if isinstance(wire_arguments, str):
             # Decode an independent copy for tools that mutate their arguments.
             try:
-                tool_args = json.loads(wire_arguments) if wire_arguments else {}
-            except json.JSONDecodeError as err:
-                raise translated_error(
-                    "Groq returned malformed tool arguments",
-                    "invalid_request_options",
+                tool_args = decode_finite_json(wire_arguments)
+            except (ValueError, RecursionError) as err:
+                raise GroqResponseError(
+                    "Groq returned malformed tool arguments"
                 ) from err
         else:
             tool_args = wire_arguments
         call_id = tool_call.get("id")
         if (
             not isinstance(tool_args, dict)
+            or (
+                not isinstance(wire_arguments, str) and _has_nonfinite_number(tool_args)
+            )
             or not isinstance(call_id, str)
-            or not call_id
+            or not call_id.strip()
             or call_id in call_ids
         ):
-            raise translated_error(
-                "Groq returned invalid tool arguments or tool-call ids",
-                "invalid_request_options",
+            raise GroqResponseError(
+                "Groq returned invalid tool arguments or tool-call ids"
             )
         call_ids.add(call_id)
         if not isinstance(wire_arguments, str):

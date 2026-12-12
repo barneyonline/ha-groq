@@ -123,6 +123,7 @@ def tool_turn(
     *,
     fixture_id: str = "fixture",
     browser_search: bool = False,
+    request_body_options: dict[str, object] | None = None,
     expose_tool: bool = True,
     client: GroqApiClient | None = None,
     prompt: str = "Fixture",
@@ -136,6 +137,7 @@ def tool_turn(
         "model": model,
         "stream": platform == "assist_stream",
         "browser_search": browser_search,
+        "request_body_options": request_body_options,
     }
     log = conversation.ChatLog(hass, fixture_id)
     log.async_add_user_content(conversation.UserContent(content=prompt))

@@ -4,6 +4,7 @@ import asyncio
 import io
 import json
 import math
+import os
 import struct
 import wave
 from types import SimpleNamespace
@@ -12,10 +13,13 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.components import stt
+from homeassistant.components import tts as ha_tts
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.groq import audio_files, runtime, tts
+from custom_components.groq.const import TTS_SAMPLE_RATES, tts_sample_rates
 from custom_components.groq.errors import GroqApiError
 
 from custom_components.groq.stt import GroqSTTEntity
@@ -25,13 +29,20 @@ from .test_foundation import DummyEntry
 
 pytestmark = pytest.mark.asyncio
 
+# Run against installed FFmpeg and FFprobe with
+# GROQ_TEST_CODECS=1 python -m pytest tests/components/groq/test_media_contracts.py
+real_codecs = pytest.mark.skipif(
+    os.environ.get("GROQ_TEST_CODECS") != "1",
+    reason="Set GROQ_TEST_CODECS=1 to check the installed audio codecs",
+)
+
 
 @pytest.mark.parametrize(
     "rate,channels,bits",
     [(8000, 1, 8), (16000, 1, 16), (22000, 2, 24), (48000, 2, 32)],
 )
 async def test_stt_wav_preserves_stream_frames_and_metadata(
-    rate, channels, bits, monkeypatch
+    rate, channels, bits, monkeypatch, caplog
 ):
     frames = bytes(range(24)) * 4
     client = Mock(async_transcribe_audio=AsyncMock(return_value="Recognized"))
@@ -68,6 +79,7 @@ async def test_stt_wav_preserves_stream_frames_and_metadata(
     monkeypatch.setattr("custom_components.groq.stt.MAX_STT_AUDIO_BYTES", limit - 1)
     rejected = await entity.async_process_audio_stream(metadata, stream())
     assert rejected.result is stt.SpeechResultState.ERROR
+    assert "Groq speech transcription audio exceeded" in caplog.text
     client.async_transcribe_audio.assert_awaited_once()
 
 
@@ -155,17 +167,23 @@ async def test_real_ffmpeg_conversion_and_stitching(
             "sample_rate": rate,
         },
     )
-    assert extension == output_format
+    assert extension == ("wav" if output_format == "mulaw" else output_format)
     assert payload
     chunks = client.async_synthesize_speech.await_count
     assert chunks > 1 if long_text else chunks == 1
     if long_text:
         client.check_tts_batch.assert_called_once()
+    audio, duration = await _probe_playback(hass, tmp_path, extension, payload)
+    assert audio["codec_name"] == codec
+    assert int(audio["sample_rate"]) == rate
+    assert audio["channels"] == 1
+    assert duration == pytest.approx(chunks, abs=0.1)
+
+
+async def _probe_playback(hass, tmp_path, extension, payload):
+    """Measure the decoded duration without supplying out-of-band format hints."""
     output = tmp_path / f"speech.{extension}"
     await hass.async_add_executor_job(output.write_bytes, payload)
-    input_options = (
-        ["-f", "mulaw", "-ar", str(rate)] if output_format == "mulaw" else []
-    )
     process = await asyncio.create_subprocess_exec(
         "ffprobe",
         "-v",
@@ -174,7 +192,6 @@ async def test_real_ffmpeg_conversion_and_stitching(
         "-show_frames",
         "-of",
         "json",
-        *input_options,
         str(output),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -188,12 +205,77 @@ async def test_real_ffmpeg_conversion_and_stitching(
     assert process.returncode == 0, stderr.decode()
     probe = json.loads(stdout)
     audio = probe["streams"][0]
-    assert audio["codec_name"] == codec
-    assert int(audio["sample_rate"]) == rate
-    assert audio["channels"] == 1
     # Piped FLAC has no duration header; decoded samples work for every codec.
-    duration = sum(frame["nb_samples"] for frame in probe["frames"]) / rate
-    assert duration == pytest.approx(chunks, abs=0.1)
+    samples = sum(frame["nb_samples"] for frame in probe["frames"])
+    return audio, samples / int(audio["sample_rate"])
+
+
+@real_codecs
+@pytest.mark.parametrize("rate", [None, 16000])
+@pytest.mark.parametrize("native", [True, False])
+async def test_mulaw_duration_after_ha_mp3_conversion(
+    hass, tmp_path, monkeypatch, rate, native
+):
+    """Preserve one second of native or transcoded mu-law through HA playback."""
+    source = b"\xff" * (rate or 8000) if native else tone_wav()
+    client = Mock(async_synthesize_speech=AsyncMock(return_value=source))
+    entity = GroqTTSEntity(
+        hass,
+        DummyEntry(),
+        client,
+        {"model": "canopylabs/orpheus-v1-english", "voice": "troy"},
+    )
+    options = {"response_format": "mulaw"}
+    if rate is not None:
+        options["sample_rate"] = rate
+    extension, payload = await entity.async_get_tts_audio("Hello", "en", options)
+    assert extension == "wav"
+
+    async def stream():
+        yield payload
+
+    monkeypatch.setattr(
+        ha_tts.ffmpeg, "get_ffmpeg_manager", lambda _: SimpleNamespace(binary="ffmpeg")
+    )
+    mp3 = b"".join(
+        [
+            chunk
+            async for chunk in ha_tts._async_convert_audio(
+                hass, extension, stream(), "mp3"
+            )
+        ]
+    )
+    audio, duration = await _probe_playback(hass, tmp_path, "mp3", mp3)
+    assert audio["codec_name"] == "mp3"
+    # MP3 encoder delay and frame padding can add 152 ms at 8 kHz.
+    assert duration == pytest.approx(1, abs=0.2)
+
+
+@real_codecs
+@pytest.mark.parametrize("rate", TTS_SAMPLE_RATES)
+async def test_ogg_sample_rates_match_installed_encoder(hass, rate, caplog):
+    """Check every advertised rate against the same libopus options used for TTS."""
+    entity = GroqTTSEntity(hass, DummyEntry(), Mock())
+    command = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        "pipe:0",
+        *tts._ffmpeg_output_args("ogg", rate),
+        "pipe:1",
+    ]
+    encode = entity._async_run_ffmpeg(command, tone_wav(), create_repair=False)
+    if rate in tts_sample_rates("ogg"):
+        assert (await encode).startswith(b"OggS")
+        assert tts._normalize_sample_rate(rate, "ogg") == rate
+    else:
+        with pytest.raises(HomeAssistantError, match="ffmpeg failed"):
+            await encode
+        assert "ffmpeg error:" in caplog.text
+        assert str(rate) in caplog.text
+        with pytest.raises(ValueError, match="Unsupported TTS sample rate"):
+            tts._normalize_sample_rate(rate, "ogg")
 
 
 async def test_large_wav_drops_input_storage_before_transcription():

@@ -22,3 +22,7 @@ Captured on 31 October 2026 from the live Groq v2.1.0 integration in Home Assist
 | `image-recognition.jpg` | 574 × 570 | Vision model, system prompt and rate-limit protection |
 
 The README displays the images at 285 pixels wide, preserves their proportions and links each thumbnail to the full image. Text-to-Speech has further options below its captured scroll position. These screenshots illustrate the live interface rather than guaranteeing current Groq model availability.
+
+## Service options
+
+The [service options screenshots](service-options/) show the temperature, advanced generation, sample rate and speed reset controls and the Image Recognition cache switch. They were captured on 12 December 2026 in Firefox using a disposable Home Assistant 2026.11.0 instance and sample services before the minimum version changed to 2026.12.0. Model discovery used the built-in catalogue. The forms and labels are unchanged since capture.

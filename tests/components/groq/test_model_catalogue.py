@@ -31,6 +31,295 @@ from custom_components.groq.model_registry import (
 
 
 @pytest.mark.parametrize(
+    ("model_id", "metadata", "expected"),
+    [
+        ("whisper-large-v3", ["speech_to_text"], GroqCapability.SPEECH_TO_TEXT),
+        (ORPHEUS_ARABIC_MODEL, {"text_to_speech": True}, GroqCapability.TEXT_TO_SPEECH),
+        ("private/asr", ["speech-to-text"], GroqCapability.SPEECH_TO_TEXT),
+        ("private/voice", ["text_to_speech"], GroqCapability.TEXT_TO_SPEECH),
+    ],
+)
+def test_audio_capability_aliases_are_atomic(model_id, metadata, expected):
+    model = model_from_api({"id": model_id, "capabilities": metadata})
+    assert model.capabilities == {expected}
+
+
+@pytest.mark.parametrize("speech", [["speech"], {"speech": True}, [{"type": "speech"}]])
+def test_speech_input_does_not_imply_synthesis(speech):
+    model = model_from_api(
+        {
+            "id": "whisper-large-v3",
+            "capabilities": ["speech_to_text"],
+            "input_modalities": speech,
+            "output_modalities": ["text"],
+        }
+    )
+    assert model.capabilities == {GroqCapability.SPEECH_TO_TEXT}
+
+
+@pytest.mark.parametrize(
+    "outputs", [["speech"], [{"modality": "speech"}], {"modalities": ["speech"]}]
+)
+def test_output_speech_implies_synthesis(outputs):
+    model = model_from_api({"id": "private/voice", "outputs": outputs})
+    assert model.capabilities == {GroqCapability.TEXT_TO_SPEECH}
+
+
+def test_explicit_chat_capability_survives_audio_discovery():
+    model = model_from_api(
+        {"id": "private/voice", "capabilities": ["speech_to_text", "chat"]}
+    )
+    assert model.capabilities == {
+        GroqCapability.SPEECH_TO_TEXT,
+        GroqCapability.TEXT_GENERATION,
+    }
+
+
+def test_multi_capability_speech_model_drops_only_the_chat_guess():
+    model = model_from_api(
+        {
+            "id": "private/omni-asr",
+            "capabilities": ["speech_to_text"],
+            "output_modalities": ["text"],
+        }
+    )
+    assert model.capabilities == {GroqCapability.SPEECH_TO_TEXT, GroqCapability.VISION}
+
+
+@pytest.mark.parametrize(
+    ("metadata", "vision"),
+    [
+        ({"outputs": [{"modality": "image"}]}, False),
+        ({"modalities": {"input": ["text"], "output": ["image"]}}, False),
+        ({"modalities": {"input": ["image"], "output": ["text"]}}, True),
+    ],
+)
+def test_only_image_inputs_imply_vision(metadata, vision):
+    model = model_from_api({"id": "private/custom", **metadata})
+    assert (GroqCapability.VISION in model.capabilities) is vision
+
+
+@pytest.mark.parametrize("suffix", ["Type", "Types", "Modality", "Modalities"])
+def test_nested_speech_descriptor_is_not_a_list_of_tasks(suffix):
+    descriptor = {f"input{suffix}": "speech", f"output{suffix}": "text"}
+    model = model_from_api(
+        {"id": "private/asr", "capabilities": {"speech_to_text": descriptor}}
+    )
+    assert model.capabilities == {GroqCapability.SPEECH_TO_TEXT}
+
+
+@pytest.mark.parametrize(
+    "descriptor",
+    [
+        ["speech", "text"],
+        {"speech": True, "text": True},
+        "text",
+        {"description": "speech"},
+        [{"type": "speech"}, {"type": "text"}],
+        {"description": {"text": "Transcribes speech"}},
+    ],
+)
+def test_named_capability_ignores_unlabelled_descriptors(descriptor):
+    model = model_from_api(
+        {
+            "id": "private/asr",
+            "capabilities": {"speech_to_text": descriptor, "tools": True},
+        }
+    )
+    assert model.capabilities == {
+        GroqCapability.SPEECH_TO_TEXT,
+        GroqCapability.TOOL_CALLING,
+    }
+
+
+def test_named_task_description_is_not_a_capability():
+    model = model_from_api(
+        {
+            "id": "private/asr",
+            "capabilities": [
+                {
+                    "name": "speech_to_text",
+                    "description": "Converts speech to text",
+                    "summary": "Speech and image",
+                    "tools": True,
+                }
+            ],
+        }
+    )
+    assert model.capabilities == {
+        GroqCapability.SPEECH_TO_TEXT,
+        GroqCapability.TOOL_CALLING,
+    }
+
+
+@pytest.mark.parametrize("flag", ["supported", "enabled", "active", "available"])
+def test_disabled_speech_descriptor_does_not_change_model_type(flag):
+    disabled = {"name": "speech_to_text", flag: False}
+    model = model_from_api({"id": "private/chat", "capabilities": [disabled]})
+    assert model.capabilities == {GroqCapability.TEXT_GENERATION}
+    voice = model_from_api(
+        {"id": "private/voice", "capabilities": ["text_to_speech", disabled]}
+    )
+    assert voice.capabilities == {GroqCapability.TEXT_TO_SPEECH}
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        None,
+        "enabled",
+        "active",
+        "supported",
+        "available",
+        "capabilities",
+        "features",
+        "supported_features",
+        "supportedFeatures",
+    ],
+)
+def test_chat_preserves_nested_capability_lists(label):
+    features = ["prompt_caching", "tool_calling"]
+    model = model_from_api(
+        {
+            "id": "private/chat",
+            "capabilities": {"chat": {label: features} if label else features},
+        }
+    )
+    assert model.capabilities == {
+        GroqCapability.TEXT_GENERATION,
+        GroqCapability.PROMPT_CACHING,
+        GroqCapability.TOOL_CALLING,
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "expected"),
+    [
+        ("speech_to_text", "speech", GroqCapability.SPEECH_TO_TEXT),
+        ("text_to_speech", "text", GroqCapability.TEXT_TO_SPEECH),
+    ],
+)
+@pytest.mark.parametrize(
+    "field", ["name", "capability", "feature", "endpoint", "value"]
+)
+def test_grouped_tasks_respect_the_named_speech_task(name, kind, expected, field):
+    model = model_from_api(
+        {
+            "id": "private/sound",
+            "capabilities": {
+                "audio": {"tasks": [{"type": kind, field: name}]},
+                "inference": {"features": ["prompt_caching"]},
+            },
+        }
+    )
+    assert model.capabilities == {expected, GroqCapability.PROMPT_CACHING}
+    named = model_from_api(
+        {
+            "id": "private/sound",
+            "capabilities": [{field: f"{name}+tools", "type": kind}],
+        }
+    )
+    assert named.capabilities == {expected, GroqCapability.TOOL_CALLING}
+
+
+@pytest.mark.parametrize(
+    "group",
+    [["stt"], {"speech_to_text": True}, [{"name": "stt"}], "speech_to_text"],
+)
+def test_group_labels_preserve_features_and_input_context(group):
+    model = model_from_api(
+        {
+            "id": "private/asr",
+            "capabilities": {"audio": group, "advanced": {"prompt_caching": True}},
+            "input_modalities": {"data": {"features": ["speech"]}},
+        }
+    )
+    assert model.capabilities == {
+        GroqCapability.SPEECH_TO_TEXT,
+        GroqCapability.PROMPT_CACHING,
+    }
+
+
+def test_nested_flags_are_explicit_capabilities():
+    model = model_from_api(
+        {
+            "id": "private/chat",
+            "capabilities": {
+                "chat": {
+                    "tools": True,
+                    "prompt_caching": True,
+                    "reasoning": {"enabled": True},
+                    "structured_outputs": False,
+                }
+            },
+        }
+    )
+    assert model.capabilities == {
+        GroqCapability.TEXT_GENERATION,
+        GroqCapability.TOOL_CALLING,
+        GroqCapability.PROMPT_CACHING,
+        GroqCapability.REASONING,
+    }
+
+
+def test_nested_capability_advertisements_are_preserved():
+    model = model_from_api(
+        {
+            "id": "private/asr",
+            "capabilities": {
+                "speech_to_text": [
+                    {"input_modalities": ["image"]},
+                    {"capabilities": ["tools"]},
+                ]
+            },
+        }
+    )
+    assert model.capabilities == {
+        GroqCapability.SPEECH_TO_TEXT,
+        GroqCapability.VISION,
+        GroqCapability.TOOL_CALLING,
+    }
+
+
+@pytest.mark.parametrize("separator", ["+", "/", " ", ",", ";", "|"])
+def test_composite_capabilities_preserve_speech_alias(separator):
+    label = f"speech_to_text{separator}tools"
+    for metadata in ([label], {"audio": label}, {"audio": [label]}):
+        model = model_from_api({"id": "private/asr", "capabilities": metadata})
+        assert model.capabilities == {
+            GroqCapability.SPEECH_TO_TEXT,
+            GroqCapability.TOOL_CALLING,
+        }
+
+
+def test_grouped_capabilities_keep_distinct_aliases_but_ignore_prose():
+    model = model_from_api(
+        {
+            "id": "private/asr",
+            "capabilities": {
+                "name": "speech_to_text,text,tools",
+                "details": "can interpret speech",
+            },
+        }
+    )
+    assert model.capabilities == {
+        GroqCapability.SPEECH_TO_TEXT,
+        GroqCapability.TEXT_GENERATION,
+        GroqCapability.TOOL_CALLING,
+    }
+
+
+def test_unrecognized_composite_keeps_vision_hint():
+    model = model_from_api(
+        {"id": "private/custom", "capabilities": ["chat+imageencoder"]}
+    )
+    assert model.capabilities == {
+        GroqCapability.TEXT_GENERATION,
+        GroqCapability.VISION,
+    }
+
+
+@pytest.mark.parametrize(
     ("model_id", "images", "tokens"),
     [(QWEN_VISION_MODEL, 3, 16384), (MUSE_VISION_MODEL, 5, 131072)],
 )

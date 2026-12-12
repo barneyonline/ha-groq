@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 DOMAIN = "groq"
@@ -24,6 +24,14 @@ UNIQUE_ID = "unique_id"
 
 CONF_BASE_URL = "base_url"
 CONF_ADVANCED_OPTIONS = "advanced_options"
+CONF_RESET_OPTIONS = "reset_options"
+CONF_RESET_SAMPLE_RATE = "reset_sample_rate"
+CONF_RESET_SPEED = "reset_speed"
+CONF_RESET_TEMPERATURE = "reset_temperature"
+TTS_RESET_FIELDS = {
+    CONF_RESET_SAMPLE_RATE: CONF_SAMPLE_RATE,
+    CONF_RESET_SPEED: CONF_SPEED,
+}
 CONF_ENABLED_FEATURES = "enabled_features"
 CONF_ENTRY_ID = "entry_id"
 CONF_PROMPT = "prompt"
@@ -33,6 +41,9 @@ CONF_MAX_TOKENS = "max_tokens"
 CONF_TOP_P = "top_p"
 CONF_STOP = "stop"
 CONF_SEED = "seed"
+RESETTABLE_ADVANCED_TEXT_OPTIONS = (CONF_MAX_TOKENS, CONF_TOP_P, CONF_STOP, CONF_SEED)
+RESETTABLE_TEXT_OPTIONS = (CONF_TEMPERATURE, *RESETTABLE_ADVANCED_TEXT_OPTIONS)
+RESETTABLE_SERVICE_OPTIONS = (*RESETTABLE_TEXT_OPTIONS, CONF_SAMPLE_RATE, CONF_SPEED)
 CONF_SERVICE_TIER = "service_tier"
 CONF_REASONING_EFFORT = "reasoning_effort"
 CONF_REASONING_FORMAT = "reasoning_format"
@@ -131,6 +142,8 @@ DEFAULT_VOICE = VOICES[0]
 RESPONSE_FORMATS = ["wav", "mp3", "flac", "ogg", "mulaw"]
 DEFAULT_RESPONSE_FORMAT = RESPONSE_FORMATS[0]
 TTS_SAMPLE_RATES = [8000, 16000, 22050, 24000, 32000, 44100, 48000]
+# Intersection of Groq's sample rates and the libopus encoder's input rates.
+TTS_OGG_SAMPLE_RATES = (8000, 16000, 24000, 48000)
 TTS_SAMPLE_RATE_OPTIONS = [
     {"value": sample_rate, "label": f"{sample_rate} Hz"}
     for sample_rate in TTS_SAMPLE_RATES
@@ -341,6 +354,11 @@ GROQ_FREE_TIER_LIMITS = {
         "tokens_per_day": 3600,
     },
 }
+
+
+def tts_sample_rates(output_format: str | None) -> Sequence[int]:
+    """Return rates supported by both Groq and the local playback encoder."""
+    return TTS_OGG_SAMPLE_RATES if output_format == "ogg" else TTS_SAMPLE_RATES
 
 
 def normalize_enabled_features(

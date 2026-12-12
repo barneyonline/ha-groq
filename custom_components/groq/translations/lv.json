@@ -47,36 +47,25 @@
             "wrong_api_key": "Nederīga API atslēga. Lūdzu, ievadiet derīgu API atslēgu.",
             "invalid_url": "Nederīgs URL. Lūdzu, ievadiet derīgu URL.",
             "invalid_enabled_features": "Viena vai vairākas atlasītās funkcijas netiek atbalstītas.",
-            "invalid_response_format": "Invalid response format.",
-            "invalid_sample_rate": "Invalid sample rate.",
-            "invalid_speed": "Invalid speed.",
-            "invalid_vocal_directions": "Default vocal directions must be a single word.",
-            "unsupported_reasoning_model": "Atlasītais modelis neatbalsta argumentācijas opcijas.",
-            "unsupported_prompt_caching_model": "Atlasītais modelis neatbalsta vietējo atbilžu saglabāšanu kešatmiņā.",
-            "unsupported_structured_outputs_model": "Atlasītais modelis neatbalsta strukturētus izvadus.",
-            "invalid_request_body_options": "Additional request body options must be a JSON object.",
-            "reserved_request_body_option": "Papildu pieprasījuma pamatteksta opcijas nevar ignorēt modeli, ziņojumus vai straumi. Tā vietā izmantojiet speciālos laukus.",
-            "max_completion_tokens_exceeded": "Atlasītais modelis neatbalsta tik daudz maksimālās pabeigšanas pilnvaru.",
-            "invalid_voice": "Atlasītā balss atlasītajam modelim nav pieejama.",
-            "select_voice_for_model": "Izvēlieties balsi izvēlētajam modelim.",
             "required": "Šis lauks ir obligāts.",
             "unknown": "Negaidīta kļūda, apstiprinot API atslēgu. Lūdzu, mēģiniet vēlreiz.",
-            "unknown_error": "Negaidīta kļūda — lūdzu, mēģiniet vēlreiz.",
-            "ffmpeg_required": "Instalējiet ffmpeg, lai iespējotu šo opciju.",
-            "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
-            "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
-            "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
-            "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
-            "invalid_reasoning_effort": "Izvēlieties modeļa atbalstītu spriešanas līmeni vai noņemiet reasoning_effort no pieprasījuma papildu opcijām."
+            "unknown_error": "Negaidīta kļūda — lūdzu, mēģiniet vēlreiz."
         }
     },
     "options": {
+        "error": {
+            "cannot_connect": "Nevarēja izveidot savienojumu ar Groq. Lūdzu, pārbaudiet tīkla savienojumu un mēģiniet vēlreiz.",
+            "duplicate_api_key": "Šī API atslēga jau tiek izmantota citā Groq kontā.",
+            "invalid_auth": "Nederīga Groq API atslēga. Lūdzu, ievadiet derīgu atslēgu.",
+            "unknown": "Negaidīta kļūda, apstiprinot API atslēgu. Lūdzu, mēģiniet vēlreiz."
+        },
         "step": {
             "init": {
                 "title": "Konfigurējiet Groq opcijas",
                 "data": {
-                    "api_key": "Groq API atslēga"
+                    "api_key": "Groq API atslēga",
+                    "reset_sample_rate": "Izmantot noklusējuma diskretizācijas frekvenci",
+                    "reset_speed": "Izmantot noklusējuma ātrumu"
                 },
                 "data_description": {
                     "api_key": "Izvēles rezerves API atslēga šim Groq kontam."
@@ -96,6 +85,21 @@
                 "no_compatible_models": "Šim Groq kontam nav aktīvu modeļu, kas ir saderīgi ar šo pakalpojumu. Pārbaudiet piekļuvi modeļiem Groq konsolē un mēģiniet vēlreiz.",
                 "model_unavailable": "Atlasītais modelis šim pakalpojumam vairs nav pieejams. Sāciet konfigurēšanu no jauna un izvēlieties pieejamu modeli."
             },
+            "error": {
+                "invalid_response_format": "Nederīgs atbildes formāts.",
+                "unsupported_reasoning_model": "Atlasītais modelis neatbalsta argumentācijas opcijas.",
+                "unsupported_prompt_caching_model": "Atlasītais modelis neatbalsta vietējo atbilžu saglabāšanu kešatmiņā.",
+                "unsupported_structured_outputs_model": "Atlasītais modelis neatbalsta strukturētus izvadus.",
+                "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
+                "invalid_request_body_options": "Additional request body options must be a JSON object.",
+                "reserved_request_body_option": "Papildu pieprasījuma pamatteksta opcijas nevar ignorēt modeli, ziņojumus vai straumi. Tā vietā izmantojiet speciālos laukus.",
+                "max_completion_tokens_exceeded": "Atlasītais modelis neatbalsta tik daudz maksimālās pabeigšanas pilnvaru.",
+                "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
+                "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
+                "unsupported_browser_search_model": "Meklēšanai tīmeklī ir nepieciešams atbalstīts GPT-OSS modelis.",
+                "browser_search_structured_output": "Meklēšanu tīmeklī nevar apvienot ar strukturētām atbildēm.",
+                "invalid_reasoning_effort": "Izvēlieties modeļa atbalstītu spriešanas līmeni vai noņemiet reasoning_effort no pieprasījuma papildu opcijām."
+            },
             "step": {
                 "text_generation": {
                     "title": "Teksta ģenerēšana",
@@ -105,6 +109,7 @@
                         "model": "Modelis",
                         "system_prompt": "Sistēmas uzvedne",
                         "temperature": "Temperatūra",
+                        "reset_temperature": "Izmantot noklusējuma temperatūru",
                         "advanced_options": "Konfigurējiet papildu pieprasījuma opcijas",
                         "protect_free_tier": "Brīvā līmeņa aizsardzība",
                         "llm_hass_api": "Home Assistant LLM API"
@@ -122,10 +127,10 @@
                 "text_generation_advanced": {
                     "title": "Papildu teksta ģenerēšanas opcijas",
                     "data": {
-                        "max_tokens": "Maksimālais pabeigšanas marķieris",
-                        "top_p": "Augšējais P",
-                        "stop": "Apturēt secības",
-                        "seed": "Sēkla",
+                        "max_tokens": "Maksimālais izvades tokenu skaits",
+                        "top_p": "Top P",
+                        "stop": "Apturēšanas virknes",
+                        "seed": "Seed",
                         "service_tier": "Pakalpojuma līmenis",
                         "stream": "Straumējiet Assist atbildes",
                         "reasoning_effort": "Spriešanas pūles",
@@ -137,7 +142,8 @@
                         "schema": "JSON schema",
                         "strict": "Stingras shēmas režīms",
                         "request_body_options": "Papildu pieprasījuma pamatteksta opcijas",
-                        "browser_search": "Browser search"
+                        "browser_search": "Browser search",
+                        "reset_options": "Atjaunot noklusējuma vērtības šiem iestatījumiem"
                     },
                     "data_description": {
                         "max_tokens": "Ierobežo tokenu skaitu, ko Groq var ģenerēt atbildē.",
@@ -205,6 +211,16 @@
                 "no_compatible_models": "Šim Groq kontam nav aktīvu modeļu, kas ir saderīgi ar šo pakalpojumu. Pārbaudiet piekļuvi modeļiem Groq konsolē un mēģiniet vēlreiz.",
                 "model_unavailable": "Atlasītais modelis šim pakalpojumam vairs nav pieejams. Sāciet konfigurēšanu no jauna un izvēlieties pieejamu modeli."
             },
+            "error": {
+                "invalid_response_format": "Nederīgs atbildes formāts.",
+                "invalid_sample_rate": "Invalid sample rate.",
+                "invalid_ogg_sample_rate": "Atbalstītās OGG diskretizācijas frekvences (Hz) — 8000, 16000, 24000, 48000. Lai noņemtu mantoto frekvenci, atlasiet “Izmantot noklusējuma diskretizācijas frekvenci”.",
+                "invalid_speed": "Invalid speed.",
+                "invalid_vocal_directions": "Default vocal directions must be a single word.",
+                "invalid_voice": "Atlasītā balss atlasītajam modelim nav pieejama.",
+                "select_voice_for_model": "Izvēlieties balsi izvēlētajam modelim.",
+                "ffmpeg_required": "Instalējiet ffmpeg, lai iespējotu šo opciju."
+            },
             "step": {
                 "text_to_speech": {
                     "title": "Teksta pārvēršana runā",
@@ -218,7 +234,9 @@
                         "protect_free_tier": "Brīvā līmeņa aizsardzība",
                         "response_format": "Playback format",
                         "sample_rate": "Sample rate",
-                        "speed": "Speed"
+                        "speed": "Speed",
+                        "reset_sample_rate": "Izmantot noklusējuma diskretizācijas frekvenci",
+                        "reset_speed": "Izmantot noklusējuma ātrumu"
                     },
                     "data_description": {
                         "name": "Draudzīgs nosaukums šai teksta pārvēršanas runā pakalpojuma gadījumam.",
@@ -253,13 +271,15 @@
                         "name": "Vārds",
                         "model": "Modelis",
                         "system_prompt": "Sistēmas uzvedne",
-                        "protect_free_tier": "Brīvā līmeņa aizsardzība"
+                        "protect_free_tier": "Brīvā līmeņa aizsardzība",
+                        "prompt_caching": "Lokālā atbilžu kešatmiņa"
                     },
                     "data_description": {
                         "name": "Labs nosaukums šim attēla atpazīšanas pakalpojuma gadījumam.",
                         "model": "Groq redzes modelis, ko izmanto attēlu pārbaudei.",
                         "system_prompt": "Izvēles instrukcijas, kas palīdz atbildēt uz attēla jautājumiem.",
-                        "protect_free_tier": "Kad Groq ziņo, ka šis pakalpojums ir sasniedzis pieprasījuma vai pilnvaras ierobežojumu, Home Assistant aptur tikai šo pakalpojumu līdz Groq atiestatīšanas laikam, pirms tiek nosūtīti papildu pieprasījumi."
+                        "protect_free_tier": "Kad Groq ziņo, ka šis pakalpojums ir sasniedzis pieprasījuma vai pilnvaras ierobežojumu, Home Assistant aptur tikai šo pakalpojumu līdz Groq atiestatīšanas laikam, pirms tiek nosūtīti papildu pieprasījumi.",
+                        "prompt_caching": "Atkārtoti izmantot lokāli saglabātās atbildes tam pašam attēlam un norādījumam."
                     }
                 }
             }
@@ -434,7 +454,7 @@
             "message": "The Groq API request failed"
         },
         "invalid_api_response": {
-            "message": "Groq returned an invalid response"
+            "message": "Groq atgrieza nederīgu atbildi"
         },
         "rate_limit_exceeded": {
             "message": "Groq’s rate limit was exceeded; try again later"
@@ -489,6 +509,21 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "unsupported_browser_search_model": {
+            "message": "Meklēšanai tīmeklī ir nepieciešams atbalstīts GPT-OSS modelis."
+        },
+        "browser_search_structured_output": {
+            "message": "Meklēšanu tīmeklī nevar apvienot ar strukturētām atbildēm."
+        },
+        "invalid_sampling_option": {
+            "message": "Labojiet vai atiestatiet saglabāto Groq opciju {option}."
+        },
+        "invalid_chat_response_format": {
+            "message": "Kā response_format vērtību norādiet virkni vai objektu, kura lauks type nav tukšs."
+        },
+        "registry_conflict": {
+            "message": "Groq entītijas vai ierīces ID jau pieder citam pakalpojumam. Pirms šī konta atkārtotas ielādes novērsiet konfliktu reģistrā."
         },
         "structured_incompatible": {
             "message": "Atbildes pēc JSON shēmas nevar apvienot ar straumēšanu vai rīkiem."
@@ -883,6 +918,14 @@
             "options": {
                 "word": "Vārds",
                 "segment": "Segments"
+            }
+        },
+        "reset_options": {
+            "options": {
+                "max_tokens": "Maksimālais izvades tokenu skaits",
+                "seed": "Seed",
+                "top_p": "Top P",
+                "stop": "Apturēšanas virknes"
             }
         }
     }

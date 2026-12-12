@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
@@ -11,17 +13,27 @@ from homeassistant.exceptions import (
     ConfigEntryError,
     ConfigEntryNotReady,
 )
+from homeassistant.util.hass_dict import HassKey
 
 from .api import async_preload_clientsession_helper
-from .const import DOMAIN, UNIQUE_ID
+from .const import CONF_SUBENTRY_ID, DOMAIN, UNIQUE_ID
+from .entity import service_entity_unique_id
+from .feature_registry import FEATURE_DESCRIPTORS
 from .repairs import async_reconcile_entry_issues, async_reconcile_startup_issues
 from .runtime import (
+    GroqRuntimeData,
     async_hydrate_runtime_model_registry,
     build_runtime,
+)
+from .sensor import SENSOR_KEYS
+from .subentries import (
+    ServiceRegistration,
+    async_migrate_service_ids,
 )
 from .types import GroqConfigEntry
 
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
+_PENDING_ENTITIES: HassKey[set[tuple[str, str]]] = HassKey("groq_pending_entities")
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -46,17 +58,77 @@ async def async_setup_entry(hass: HomeAssistant, entry: GroqConfigEntry) -> None
         raise ConfigEntryNotReady("Groq configuration changed during setup") from err
     if not runtime.client.can_update_repairs:
         raise ConfigEntryNotReady("Groq configuration changed during setup")
-    entry.runtime_data = runtime
-    async_reconcile_entry_issues(hass, entry, model_registry=runtime.model_registry)
+    with _reserve_service_ids(hass, entry, runtime):
+        entry.runtime_data = runtime
+        async_reconcile_entry_issues(hass, entry, model_registry=runtime.model_registry)
 
-    from .services import async_update_service_descriptions
+        from .services import async_update_service_descriptions
 
-    await async_update_service_descriptions(hass)
-    # Service subentries determine which HA platforms are needed; account-only
-    # entries do not create entities until the user adds at least one service.
-    await hass.config_entries.async_forward_entry_setups(
-        entry, runtime.feature_registry.enabled_platforms()
+        await async_update_service_descriptions(hass)
+        # The legacy flat TTS platform can also be enabled without any subentries.
+        await hass.config_entries.async_forward_entry_setups(
+            entry, runtime.feature_registry.enabled_platforms()
+        )
+
+
+def _registry_conflict() -> ConfigEntryError:
+    """Return the same repair guidance for pending and existing ID conflicts."""
+    return ConfigEntryError(
+        translation_domain=DOMAIN, translation_key="registry_conflict"
     )
+
+
+@contextmanager
+def _reserve_service_ids(
+    hass: HomeAssistant, entry: GroqConfigEntry, runtime: GroqRuntimeData
+) -> Iterator[None]:
+    """Reserve entity IDs across concurrent setups until HA registers them."""
+    pending = hass.data.setdefault(_PENDING_ENTITIES, set())
+    registrations: dict[str, ServiceRegistration] = {}
+
+    def add_registration(registration: ServiceRegistration) -> None:
+        if registration.identifier in registrations or not pending.isdisjoint(
+            registration.targets
+        ):
+            raise _registry_conflict()
+        registrations[registration.identifier] = registration
+
+    if legacy_id := runtime.legacy_tts_id:
+        add_registration(
+            ServiceRegistration(
+                legacy_id, None, [("tts", service_entity_unique_id(legacy_id, "tts"))]
+            )
+        )
+
+    for feature, descriptor in FEATURE_DESCRIPTORS.items():
+        for service in runtime.services_by_type.get(feature, ()):
+            if not (owner := service.get(CONF_SUBENTRY_ID)):
+                continue
+            targets: list[tuple[str, str]] = []
+            for domain in descriptor.platforms:
+                if domain == "sensor":
+                    targets.extend(
+                        (
+                            domain,
+                            service_entity_unique_id(owner, domain, sensor_key=key),
+                        )
+                        for key in SENSOR_KEYS
+                    )
+                elif domain != "ai_task" or runtime.supports_ai_task(entry, service):
+                    targets.append((domain, service_entity_unique_id(owner, domain)))
+            add_registration(ServiceRegistration(owner, owner, targets))
+
+    async_migrate_service_ids(hass, entry, SENSOR_KEYS)
+    reserved: set[tuple[str, str]] = set()
+    for registration in registrations.values():
+        if registration.async_has_conflict(hass, entry):
+            raise _registry_conflict()
+        reserved.update(registration.targets)
+    pending.update(reserved)
+    try:
+        yield
+    finally:
+        pending.difference_update(reserved)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: GroqConfigEntry) -> None:

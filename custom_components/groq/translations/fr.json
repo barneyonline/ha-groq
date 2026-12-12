@@ -47,36 +47,25 @@
             "wrong_api_key": "Clé API invalide. Veuillez saisir une clé API valide.",
             "invalid_url": "URL non valide. Veuillez saisir un URL valide.",
             "invalid_enabled_features": "Une ou plusieurs fonctionnalités sélectionnées ne sont pas prises en charge.",
-            "invalid_response_format": "Invalid response format.",
-            "invalid_sample_rate": "Invalid sample rate.",
-            "invalid_speed": "Invalid speed.",
-            "invalid_vocal_directions": "Default vocal directions must be a single word.",
-            "unsupported_reasoning_model": "Le modèle sélectionné ne prend pas en charge les options de raisonnement.",
-            "unsupported_prompt_caching_model": "Le modèle sélectionné ne prend pas en charge la mise en cache des réponses locales.",
-            "unsupported_structured_outputs_model": "Le modèle sélectionné ne prend pas en charge les sorties structurées.",
-            "invalid_request_body_options": "Additional request body options must be a JSON object.",
-            "reserved_request_body_option": "Les options supplémentaires du corps de la requête ne peuvent pas remplacer le modèle, les messages ou le flux. Utilisez plutôt les champs dédiés.",
-            "max_completion_tokens_exceeded": "Le modèle sélectionné ne prend pas en charge autant de jetons d'achèvement maximum.",
-            "invalid_voice": "La voix sélectionnée n'est pas disponible pour le modèle sélectionné.",
-            "select_voice_for_model": "Sélectionnez une voix pour le modèle sélectionné.",
             "required": "Ce champ est obligatoire.",
             "unknown": "Erreur inattendue lors de la validation de la clé API. Veuillez réessayer.",
-            "unknown_error": "Erreur inattendue : veuillez réessayer.",
-            "ffmpeg_required": "Installez ffmpeg pour activer cette option.",
-            "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
-            "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
-            "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
-            "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
-            "invalid_reasoning_effort": "Choisissez un niveau de raisonnement pris en charge par le modèle ou retirez reasoning_effort des options avancées de la requête."
+            "unknown_error": "Erreur inattendue : veuillez réessayer."
         }
     },
     "options": {
+        "error": {
+            "cannot_connect": "Impossible de se connecter à Groq. Veuillez vérifier votre connexion réseau et réessayer.",
+            "duplicate_api_key": "Un autre compte Groq utilise déjà cette clé API.",
+            "invalid_auth": "Clé Groq API non valide. Veuillez saisir une clé valide.",
+            "unknown": "Erreur inattendue lors de la validation de la clé API. Veuillez réessayer."
+        },
         "step": {
             "init": {
                 "title": "Configurer les options du Groq",
                 "data": {
-                    "api_key": "Clé Groq API"
+                    "api_key": "Clé Groq API",
+                    "reset_sample_rate": "Utiliser la fréquence d’échantillonnage par défaut",
+                    "reset_speed": "Utiliser la vitesse par défaut"
                 },
                 "data_description": {
                     "api_key": "Clé API de remplacement facultative pour ce compte Groq."
@@ -96,6 +85,21 @@
                 "no_compatible_models": "Ce compte Groq ne dispose d’aucun modèle actif compatible avec ce service. Vérifiez les accès dans la console Groq, puis réessayez.",
                 "model_unavailable": "Le modèle sélectionné n’est plus disponible pour ce service. Relancez la configuration et choisissez un modèle disponible."
             },
+            "error": {
+                "invalid_response_format": "Format de réponse non valide.",
+                "unsupported_reasoning_model": "Le modèle sélectionné ne prend pas en charge les options de raisonnement.",
+                "unsupported_prompt_caching_model": "Le modèle sélectionné ne prend pas en charge la mise en cache des réponses locales.",
+                "unsupported_structured_outputs_model": "Le modèle sélectionné ne prend pas en charge les sorties structurées.",
+                "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
+                "invalid_request_body_options": "Additional request body options must be a JSON object.",
+                "reserved_request_body_option": "Les options supplémentaires du corps de la requête ne peuvent pas remplacer le modèle, les messages ou le flux. Utilisez plutôt les champs dédiés.",
+                "max_completion_tokens_exceeded": "Le modèle sélectionné ne prend pas en charge autant de jetons d'achèvement maximum.",
+                "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
+                "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
+                "unsupported_browser_search_model": "La recherche sur le Web nécessite un modèle GPT-OSS compatible.",
+                "browser_search_structured_output": "La recherche sur le Web est incompatible avec les réponses structurées.",
+                "invalid_reasoning_effort": "Choisissez un niveau de raisonnement pris en charge par le modèle ou retirez reasoning_effort des options avancées de la requête."
+            },
             "step": {
                 "text_generation": {
                     "title": "Génération de texte",
@@ -105,6 +109,7 @@
                         "model": "Modèle",
                         "system_prompt": "Invite système",
                         "temperature": "Température",
+                        "reset_temperature": "Utiliser la température par défaut",
                         "advanced_options": "Configurer les options de requête supplémentaires",
                         "protect_free_tier": "Protection de niveau gratuit",
                         "llm_hass_api": "Home Assistant LLM API"
@@ -122,10 +127,10 @@
                 "text_generation_advanced": {
                     "title": "Options supplémentaires de génération de texte",
                     "data": {
-                        "max_tokens": "Nombre maximum de jetons d'achèvement",
-                        "top_p": "Haut P",
-                        "stop": "Séquences d'arrêt",
-                        "seed": "Graine",
+                        "max_tokens": "Nombre maximal de jetons en sortie",
+                        "top_p": "Top P",
+                        "stop": "Séquences d’arrêt",
+                        "seed": "Seed",
                         "service_tier": "Niveau de service",
                         "stream": "Diffusez les réponses Assist",
                         "reasoning_effort": "Effort de raisonnement",
@@ -137,7 +142,8 @@
                         "schema": "JSON schema",
                         "strict": "Mode schéma strict",
                         "request_body_options": "Options supplémentaires du corps de la requête",
-                        "browser_search": "Browser search"
+                        "browser_search": "Browser search",
+                        "reset_options": "Rétablir les valeurs par défaut pour"
                     },
                     "data_description": {
                         "max_tokens": "Limite le nombre de jetons que Groq peut générer dans la réponse.",
@@ -205,6 +211,16 @@
                 "no_compatible_models": "Ce compte Groq ne dispose d’aucun modèle actif compatible avec ce service. Vérifiez les accès dans la console Groq, puis réessayez.",
                 "model_unavailable": "Le modèle sélectionné n’est plus disponible pour ce service. Relancez la configuration et choisissez un modèle disponible."
             },
+            "error": {
+                "invalid_response_format": "Format de réponse non valide.",
+                "invalid_sample_rate": "Invalid sample rate.",
+                "invalid_ogg_sample_rate": "Fréquences d’échantillonnage prises en charge pour OGG (Hz) — 8000, 16000, 24000, 48000. Pour effacer la fréquence héritée, sélectionnez « Utiliser la fréquence d’échantillonnage par défaut ».",
+                "invalid_speed": "Invalid speed.",
+                "invalid_vocal_directions": "Default vocal directions must be a single word.",
+                "invalid_voice": "La voix sélectionnée n'est pas disponible pour le modèle sélectionné.",
+                "select_voice_for_model": "Sélectionnez une voix pour le modèle sélectionné.",
+                "ffmpeg_required": "Installez ffmpeg pour activer cette option."
+            },
             "step": {
                 "text_to_speech": {
                     "title": "Synthèse vocale",
@@ -218,7 +234,9 @@
                         "protect_free_tier": "Protection de niveau gratuit",
                         "response_format": "Playback format",
                         "sample_rate": "Sample rate",
-                        "speed": "Speed"
+                        "speed": "Speed",
+                        "reset_sample_rate": "Utiliser la fréquence d’échantillonnage par défaut",
+                        "reset_speed": "Utiliser la vitesse par défaut"
                     },
                     "data_description": {
                         "name": "Un nom convivial pour cette instance de service Text-to-Speech.",
@@ -253,13 +271,15 @@
                         "name": "Nom",
                         "model": "Modèle",
                         "system_prompt": "Invite système",
-                        "protect_free_tier": "Protection de niveau gratuit"
+                        "protect_free_tier": "Protection de niveau gratuit",
+                        "prompt_caching": "Cache de réponses local"
                     },
                     "data_description": {
                         "name": "Un nom convivial pour cette instance du service de reconnaissance d'images.",
                         "model": "Le modèle de vision Groq utilisé pour inspecter les images.",
                         "system_prompt": "Instructions facultatives qui guident la façon dont les questions sur les images sont répondues.",
-                        "protect_free_tier": "Lorsque Groq signale que ce service a atteint une limite de requêtes ou de jetons, Home Assistant met uniquement ce service en pause jusqu'à l'heure de réinitialisation de Groq avant d'envoyer d'autres requêtes."
+                        "protect_free_tier": "Lorsque Groq signale que ce service a atteint une limite de requêtes ou de jetons, Home Assistant met uniquement ce service en pause jusqu'à l'heure de réinitialisation de Groq avant d'envoyer d'autres requêtes.",
+                        "prompt_caching": "Réutiliser les réponses enregistrées localement pour une même image et une même consigne."
                     }
                 }
             }
@@ -434,7 +454,7 @@
             "message": "The Groq API request failed"
         },
         "invalid_api_response": {
-            "message": "Groq returned an invalid response"
+            "message": "Groq a renvoyé une réponse non valide"
         },
         "rate_limit_exceeded": {
             "message": "Groq’s rate limit was exceeded; try again later"
@@ -489,6 +509,21 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "unsupported_browser_search_model": {
+            "message": "La recherche sur le Web nécessite un modèle GPT-OSS compatible."
+        },
+        "browser_search_structured_output": {
+            "message": "La recherche sur le Web est incompatible avec les réponses structurées."
+        },
+        "invalid_sampling_option": {
+            "message": "Corrigez ou réinitialisez l’option Groq enregistrée {option}."
+        },
+        "invalid_chat_response_format": {
+            "message": "Attribuez à response_format une chaîne de caractères ou un objet dont le champ type n’est pas vide."
+        },
+        "registry_conflict": {
+            "message": "Un identifiant d’entité ou d’appareil Groq appartient déjà à un autre service. Résolvez le conflit dans le registre avant de recharger ce compte."
         },
         "structured_incompatible": {
             "message": "Les réponses conformes à un schéma JSON sont incompatibles avec la diffusion en continu et les outils."
@@ -883,6 +918,14 @@
             "options": {
                 "word": "Mot",
                 "segment": "Segment"
+            }
+        },
+        "reset_options": {
+            "options": {
+                "max_tokens": "Nombre maximal de jetons en sortie",
+                "seed": "Seed",
+                "top_p": "Top P",
+                "stop": "Séquences d’arrêt"
             }
         }
     }

@@ -176,6 +176,31 @@ def test_supported_translation_locales_are_declared() -> None:
     }
 
 
+def test_form_errors_are_available_in_their_own_flow() -> None:
+    """Home Assistant looks up each flow's errors in a separate namespace."""
+    component = Path(__file__).resolve().parents[3] / "custom_components" / DOMAIN
+    source = json.loads((component / "strings.json").read_text(encoding="utf-8"))
+    services = source["config_subentries"]
+    assert {
+        "invalid_ogg_sample_rate",
+        "invalid_sample_rate",
+        "invalid_response_format",
+        "invalid_speed",
+    } <= services["text_to_speech"]["error"].keys()
+    assert {
+        "invalid_response_format",
+        "invalid_request_body_options",
+        "browser_search_structured_output",
+        "unsupported_browser_search_model",
+    } <= services["text_generation"]["error"].keys()
+    assert {
+        "invalid_auth",
+        "cannot_connect",
+        "duplicate_api_key",
+        "unknown",
+    } <= source["options"]["error"].keys()
+
+
 def test_supported_translations_match_strings_json() -> None:
     root = Path(__file__).resolve().parents[3]
     component_dir = root / "custom_components" / DOMAIN

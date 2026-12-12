@@ -7,6 +7,7 @@ import hmac
 import io
 import json
 import logging
+import math
 import random
 import time
 from asyncio import CancelledError
@@ -55,7 +56,12 @@ from .model_registry import GroqModel, model_from_api, supports_reasoning_effort
 from .rate_limit import GroqRateLimiter
 from .repairs import async_create_model_access_issue, async_delete_model_access_issue
 from .streaming import ChatStream
-from .structured import validate_json_schema_data, validate_structured_options
+from .structured import (
+    requests_structured_output,
+    invalid_response_format,
+    validate_json_schema_data,
+    validate_structured_options,
+)
 from .tool_admission import ToolCallSlots
 from .usage import GroqUsage
 
@@ -155,6 +161,13 @@ class StructuredGenerationRequest(TextGenerationRequest):
     schema: dict[str, Any] | None = None
     schema_name: str = "response"
     strict: bool = False
+
+    def __post_init__(self) -> None:
+        """Native structured output owns the format before validation and caching."""
+        if self.extra_body and "response_format" in self.extra_body:
+            body = self.extra_body.copy()
+            del body["response_format"]
+            object.__setattr__(self, "extra_body", body or None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,6 +275,19 @@ async def _read_limited_response(
         return buffer.getvalue()
 
 
+def _finite_number(token: str) -> float:
+    """Check each number before duplicate JSON keys can hide invalid values."""
+    number = float(token)
+    if not math.isfinite(number):
+        raise ValueError("Groq returned a non-finite number")
+    return number
+
+
+def decode_finite_json(value: bytes | str) -> Any:
+    """Require finite numbers in provider responses and nested tool arguments."""
+    return json.loads(value, parse_float=_finite_number, parse_constant=_finite_number)
+
+
 async def async_decode_json_body[BodyT: bytes | str, T](
     hass: HomeAssistant,
     decode: Callable[[BodyT], T],
@@ -310,6 +336,42 @@ async def _iter_limited_response_lines(
             chunks_since_yield = 0
     if pending:
         yield bytes(pending)
+
+
+def browser_search_error(
+    model: str, *, structured: bool, response_format: object
+) -> tuple[str, str] | None:
+    """Return a translation key and fallback for incompatible search options."""
+    if model not in BROWSER_SEARCH_MODELS:
+        return (
+            "unsupported_browser_search_model",
+            "Browser search requires a supported GPT-OSS model.",
+        )
+    if structured or requests_structured_output(response_format):
+        return (
+            "browser_search_structured_output",
+            "Browser search cannot be combined with structured output.",
+        )
+    return None
+
+
+def validate_chat_format(request: TextGenerationRequest) -> None:
+    """Validate the effective chat format before dispatch or cache lookup."""
+    response_format = (request.extra_body or {}).get("response_format")
+    if invalid_response_format(response_format):
+        raise translated_service_error(
+            "Set response_format to a string or an object with a non-empty type field.",
+            "invalid_chat_response_format",
+        )
+    if request.browser_search and (
+        error := browser_search_error(
+            request.model,
+            structured=isinstance(request, StructuredGenerationRequest),
+            response_format=response_format,
+        )
+    ):
+        key, message = error
+        raise translated_service_error(message, key)
 
 
 def build_text_generation_payload(request: TextGenerationRequest) -> dict[str, Any]:
@@ -387,17 +449,8 @@ def build_text_generation_payload(request: TextGenerationRequest) -> dict[str, A
         payload["tools"] = request.tools
     if request.tool_choice is not None:
         payload["tool_choice"] = request.tool_choice
+    validate_chat_format(request)
     if request.browser_search:
-        if request.model not in BROWSER_SEARCH_MODELS:
-            raise GroqResponseError("Browser search requires a supported GPT-OSS model")
-        response_format = payload.get("response_format")
-        if isinstance(request, StructuredGenerationRequest) or (
-            isinstance(response_format, dict)
-            and response_format.get("type") in {"json_schema", "json_object"}
-        ):
-            raise GroqResponseError(
-                "Browser search cannot be combined with structured output"
-            )
         payload["tools"] = [*(request.tools or []), {"type": "browser_search"}]
     return payload
 
@@ -511,8 +564,17 @@ def extract_tool_calls(
     if message is None:
         return None
     tool_calls = message.get("tool_calls")
-    if not isinstance(tool_calls, list):
+    if tool_calls is None:
         return None
+    if not isinstance(tool_calls, list):
+        raise GroqResponseError("Groq returned an invalid tool call list")
+    # Some compatible providers omit the finish reason. An explicit reason
+    # must confirm completion of the entire batch before any local tools run.
+    if (
+        tool_calls
+        and payload["choices"][0].get("finish_reason", "tool_calls") != "tool_calls"
+    ):
+        raise GroqResponseError("Groq did not finish the tool calls")
     if len(tool_calls) > MAX_TOOL_CALLS_PER_ROUND:
         raise GroqResponseError("Groq returned too many tool calls in one round")
     if parsed_arguments is None and _tool_arguments_exceed_limit(tool_calls):
@@ -521,7 +583,7 @@ def extract_tool_calls(
     parsed_calls: list[dict[str, Any]] = []
     for tool_call in tool_calls:
         if not isinstance(tool_call, dict):
-            continue
+            raise GroqResponseError("Groq returned an invalid tool call")
         parsed_call = dict(tool_call)
         function = parsed_call.get("function")
         if isinstance(function, dict):
@@ -531,8 +593,8 @@ def extract_tool_calls(
             if parsed_arguments is not None:
                 parsed_function["parsed_arguments"] = parsed_arguments[tool_call["id"]]
             elif isinstance(arguments, str):
-                with suppress(json.JSONDecodeError):
-                    parsed_function["parsed_arguments"] = json.loads(arguments)
+                with suppress(ValueError, RecursionError):
+                    parsed_function["parsed_arguments"] = decode_finite_json(arguments)
             parsed_call["function"] = parsed_function
         parsed_calls.append(parsed_call)
     return parsed_calls or None
@@ -777,7 +839,11 @@ class GroqApiClient:
         return await self._async_hydrate_models(models, model_items)
 
     async def async_retrieve_model(
-        self, model_id: str, *, on_auth_failure: Callable[[], None] | None = None
+        self,
+        model_id: str,
+        *,
+        on_auth_failure: Callable[[], None] | None = None,
+        catalogue_row: dict[str, Any] | None = None,
     ) -> GroqModel:
         """Return detailed metadata for one Groq model."""
         payload = await self._request_json(
@@ -785,7 +851,7 @@ class GroqApiClient:
             f"{MODELS_PATH}/{quote(model_id, safe='')}",
             on_auth_failure=on_auth_failure,
         )
-        return model_from_api(payload)
+        return model_from_api(payload, catalogue_row=catalogue_row)
 
     async def _async_hydrate_models(
         self,
@@ -819,9 +885,10 @@ class GroqApiClient:
             while pending:
                 index = pending.popleft()
                 model_id = models[index].model_id
+                raw = raw_models[index] if raw_models is not None else {}
                 try:
                     detail = await self.async_retrieve_model(
-                        model_id, on_auth_failure=pending.clear
+                        model_id, on_auth_failure=pending.clear, catalogue_row=raw
                     )
                 except ConfigEntryAuthFailed:
                     # Keep list metadata for this row and any skipped rows.
@@ -835,10 +902,8 @@ class GroqApiClient:
                     listed = models[index]
                     # A detail response can contain just the missing limits.
                     # Preserve account-specific evidence from the catalogue.
-                    raw = raw_models[index] if raw_models is not None else {}
                     hydrated[index] = replace(
                         detail,
-                        capabilities=listed.capabilities | detail.capabilities,
                         owned_by=detail.owned_by or listed.owned_by,
                         context_window=raw.get("context_window")
                         or detail.context_window
@@ -1534,6 +1599,8 @@ class GroqApiClient:
                         raise GroqResponseError(
                             f"Unexpected content-type from Groq API: {content_type}"
                         )
+                    if not body:
+                        raise GroqResponseError("Groq API returned empty speech audio")
                     self._mark_available()
                     self._clear_model_access_issue(
                         json_payload, repair_service_id, repair_subentry_id
@@ -1959,8 +2026,8 @@ class GroqApiClient:
     def _decode_json(body: bytes) -> dict[str, Any] | list[Any]:
         """Decode a JSON response body."""
         try:
-            decoded = json.loads(body)
-        except (UnicodeDecodeError, json.JSONDecodeError) as err:
+            decoded = decode_finite_json(body)
+        except (ValueError, RecursionError) as err:
             raise GroqResponseError("Groq API returned invalid JSON") from err
         if not isinstance(decoded, (dict, list)):
             raise GroqResponseError("Groq API returned unexpected JSON data")

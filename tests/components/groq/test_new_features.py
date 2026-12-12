@@ -813,7 +813,7 @@ async def test_structured_ai_task_rejects_browser_search_before_tools(hass):
     entity = GroqAITaskEntity(
         hass, DummyEntry(), {"model": MODEL, "browser_search": True}, client
     )
-    with pytest.raises(HomeAssistantError, match="Browser search"):
+    with pytest.raises(HomeAssistantError, match="Browser search") as err:
         await entity._async_generate_data(
             GenDataTask(
                 name="data",
@@ -822,6 +822,7 @@ async def test_structured_ai_task_rejects_browser_search_before_tools(hass):
             ),
             conversation.ChatLog(hass, "task"),
         )
+    assert err.value.translation_key == "browser_search_structured_output"
     client.async_generate_text.assert_not_called()
     client.async_generate_structured.assert_not_called()
 

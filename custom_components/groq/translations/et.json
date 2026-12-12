@@ -47,36 +47,25 @@
             "wrong_api_key": "Vigane võti API. Sisestage kehtiv API võti.",
             "invalid_url": "Kehtetu URL. Sisestage kehtiv URL.",
             "invalid_enabled_features": "Ühte või mitut valitud funktsiooni ei toetata.",
-            "invalid_response_format": "Invalid response format.",
-            "invalid_sample_rate": "Invalid sample rate.",
-            "invalid_speed": "Invalid speed.",
-            "invalid_vocal_directions": "Default vocal directions must be a single word.",
-            "unsupported_reasoning_model": "Valitud mudel ei toeta arutlusvõimalusi.",
-            "unsupported_prompt_caching_model": "Valitud mudel ei toeta kohalikku vastuste vahemällu salvestamist.",
-            "unsupported_structured_outputs_model": "Valitud mudel ei toeta struktureeritud väljundeid.",
-            "invalid_request_body_options": "Additional request body options must be a JSON object.",
-            "reserved_request_body_option": "Taotluse lisavalikud ei saa alistada mudelit, sõnumeid ega voogu. Kasutage selle asemel spetsiaalseid välju.",
-            "max_completion_tokens_exceeded": "Valitud mudel ei toeta nii palju maksimaalseid lõpetamismärke.",
-            "invalid_voice": "Valitud hääl pole valitud mudeli jaoks saadaval.",
-            "select_voice_for_model": "Valige valitud mudeli hääl.",
             "required": "See väli on kohustuslik.",
             "unknown": "Ootamatu tõrge võtme API valideerimisel. Palun proovi uuesti.",
-            "unknown_error": "Ootamatu viga – proovige uuesti.",
-            "ffmpeg_required": "Selle valiku lubamiseks paigaldage ffmpeg.",
-            "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
-            "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
-            "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
-            "unsupported_browser_search_model": "Browser search requires a supported GPT-OSS model.",
-            "browser_search_structured_output": "Browser search cannot be combined with structured output.",
-            "invalid_reasoning_effort": "Vali mudeli toetatud arutlustase või eemalda reasoning_effort päringu täpsematest valikutest."
+            "unknown_error": "Ootamatu viga – proovige uuesti."
         }
     },
     "options": {
+        "error": {
+            "cannot_connect": "Seadmega Groq ei saanud ühendust luua. Kontrollige oma võrguühendust ja proovige uuesti.",
+            "duplicate_api_key": "Teine Groq konto kasutab juba seda API võtit.",
+            "invalid_auth": "Vigane võti Groq API. Sisestage kehtiv võti.",
+            "unknown": "Ootamatu tõrge võtme API valideerimisel. Palun proovi uuesti."
+        },
         "step": {
             "init": {
                 "title": "Konfigureerige Groq suvandid",
                 "data": {
-                    "api_key": "võti Groq API"
+                    "api_key": "võti Groq API",
+                    "reset_sample_rate": "Kasuta vaikimisi diskreetimissagedust",
+                    "reset_speed": "Kasuta vaikekiirust"
                 },
                 "data_description": {
                     "api_key": "Selle Groq konto valikuline asendusvõti API."
@@ -96,6 +85,21 @@
                 "no_compatible_models": "Sellel Groqi kontol pole teenusega ühilduvaid aktiivseid mudeleid. Kontrolli mudelite ligipääsu Groqi konsoolis ja proovi uuesti.",
                 "model_unavailable": "Valitud mudel pole selle teenuse jaoks enam saadaval. Alusta seadistamist uuesti ja vali saadaolev mudel."
             },
+            "error": {
+                "invalid_response_format": "Vigane vastusevorming.",
+                "unsupported_reasoning_model": "Valitud mudel ei toeta arutlusvõimalusi.",
+                "unsupported_prompt_caching_model": "Valitud mudel ei toeta kohalikku vastuste vahemällu salvestamist.",
+                "unsupported_structured_outputs_model": "Valitud mudel ei toeta struktureeritud väljundeid.",
+                "unsupported_tool_calling_model": "The selected model is not known to support Home Assistant tool calls.",
+                "invalid_request_body_options": "Additional request body options must be a JSON object.",
+                "reserved_request_body_option": "Taotluse lisavalikud ei saa alistada mudelit, sõnumeid ega voogu. Kasutage selle asemel spetsiaalseid välju.",
+                "max_completion_tokens_exceeded": "Valitud mudel ei toeta nii palju maksimaalseid lõpetamismärke.",
+                "unsupported_compound_builtin_tools_model": "Compound built-in tools are only supported by Groq Compound models.",
+                "invalid_compound_builtin_tools": "One or more selected Compound built-in tools are unsupported or require another selected tool.",
+                "unsupported_browser_search_model": "Veebiotsinguks on vaja toetatud GPT-OSS-i mudelit.",
+                "browser_search_structured_output": "Veebiotsingut ei saa kasutada koos struktureeritud väljundiga.",
+                "invalid_reasoning_effort": "Vali mudeli toetatud arutlustase või eemalda reasoning_effort päringu täpsematest valikutest."
+            },
             "step": {
                 "text_generation": {
                     "title": "Teksti genereerimine",
@@ -105,6 +109,7 @@
                         "model": "Mudel",
                         "system_prompt": "Süsteemi viip",
                         "temperature": "Temperatuur",
+                        "reset_temperature": "Kasuta vaiketemperatuuri",
                         "advanced_options": "Konfigureerige päringu lisavalikud",
                         "protect_free_tier": "Vabatasemeline kaitse",
                         "llm_hass_api": "Home Assistant LLM API"
@@ -122,10 +127,10 @@
                 "text_generation_advanced": {
                     "title": "Teksti genereerimise lisavalikud",
                     "data": {
-                        "max_tokens": "Maksimaalne lõpetamisluba",
-                        "top_p": "Ülemine P",
-                        "stop": "Peatage jadad",
-                        "seed": "Seemne",
+                        "max_tokens": "Väljundtokenite ülempiir",
+                        "top_p": "Top P",
+                        "stop": "Peatamisjadad",
+                        "seed": "Seed",
                         "service_tier": "Teenuse tase",
                         "stream": "Voogesitage Assist vastuseid",
                         "reasoning_effort": "Arutlustöö",
@@ -137,7 +142,8 @@
                         "schema": "JSON schema",
                         "strict": "Range skeemirežiim",
                         "request_body_options": "Taotluse lisavalikud",
-                        "browser_search": "Browser search"
+                        "browser_search": "Browser search",
+                        "reset_options": "Taasta järgmiste sätete vaikeväärtused"
                     },
                     "data_description": {
                         "max_tokens": "Piirab žetoonide arvu, mida Groq võib vastuses genereerida.",
@@ -205,6 +211,16 @@
                 "no_compatible_models": "Sellel Groqi kontol pole teenusega ühilduvaid aktiivseid mudeleid. Kontrolli mudelite ligipääsu Groqi konsoolis ja proovi uuesti.",
                 "model_unavailable": "Valitud mudel pole selle teenuse jaoks enam saadaval. Alusta seadistamist uuesti ja vali saadaolev mudel."
             },
+            "error": {
+                "invalid_response_format": "Vigane vastusevorming.",
+                "invalid_sample_rate": "Invalid sample rate.",
+                "invalid_ogg_sample_rate": "OGG toetatud diskreetimissagedused (Hz) — 8000, 16000, 24000, 48000. Päritud sageduse lähtestamiseks vali „Kasuta vaikimisi diskreetimissagedust“.",
+                "invalid_speed": "Invalid speed.",
+                "invalid_vocal_directions": "Default vocal directions must be a single word.",
+                "invalid_voice": "Valitud hääl pole valitud mudeli jaoks saadaval.",
+                "select_voice_for_model": "Valige valitud mudeli hääl.",
+                "ffmpeg_required": "Selle valiku lubamiseks paigaldage ffmpeg."
+            },
             "step": {
                 "text_to_speech": {
                     "title": "Tekst kõneks",
@@ -218,7 +234,9 @@
                         "protect_free_tier": "Vabatasemeline kaitse",
                         "response_format": "Playback format",
                         "sample_rate": "Sample rate",
-                        "speed": "Speed"
+                        "speed": "Speed",
+                        "reset_sample_rate": "Kasuta vaikimisi diskreetimissagedust",
+                        "reset_speed": "Kasuta vaikekiirust"
                     },
                     "data_description": {
                         "name": "Sõbralik nimi kõnesünteesi teenuse eksemplarile.",
@@ -253,13 +271,15 @@
                         "name": "Nimi",
                         "model": "Mudel",
                         "system_prompt": "Süsteemi viip",
-                        "protect_free_tier": "Vabatasemeline kaitse"
+                        "protect_free_tier": "Vabatasemeline kaitse",
+                        "prompt_caching": "Kohalik vastuste vahemälu"
                     },
                     "data_description": {
                         "name": "Selle pildituvastusteenuse eksemplari sõbralik nimi.",
                         "model": "Piltide kontrollimiseks kasutatav nägemismudel Groq.",
                         "system_prompt": "Valikulised juhised, mis aitavad vastata pildi küsimustele.",
-                        "protect_free_tier": "Kui Groq teatab, et see teenus on jõudnud päringu või loa limiidini, peatab Home Assistant ainult selle teenuse kuni Groq lähtestamisajani, enne kui saadab rohkem taotlusi."
+                        "protect_free_tier": "Kui Groq teatab, et see teenus on jõudnud päringu või loa limiidini, peatab Home Assistant ainult selle teenuse kuni Groq lähtestamisajani, enne kui saadab rohkem taotlusi.",
+                        "prompt_caching": "Kasuta sama pildi ja juhise korral uuesti kohapeal salvestatud vastuseid."
                     }
                 }
             }
@@ -434,7 +454,7 @@
             "message": "The Groq API request failed"
         },
         "invalid_api_response": {
-            "message": "Groq returned an invalid response"
+            "message": "Groq tagastas vigase vastuse"
         },
         "rate_limit_exceeded": {
             "message": "Groq’s rate limit was exceeded; try again later"
@@ -489,6 +509,21 @@
         },
         "feature_not_enabled": {
             "message": "The {feature} feature is not enabled for this Groq account"
+        },
+        "unsupported_browser_search_model": {
+            "message": "Veebiotsinguks on vaja toetatud GPT-OSS-i mudelit."
+        },
+        "browser_search_structured_output": {
+            "message": "Veebiotsingut ei saa kasutada koos struktureeritud väljundiga."
+        },
+        "invalid_sampling_option": {
+            "message": "Paranda või lähtesta salvestatud Groqi valik {option}."
+        },
+        "invalid_chat_response_format": {
+            "message": "Määra parameetri response_format väärtuseks sõne või objekt, mille väli type ei ole tühi."
+        },
+        "registry_conflict": {
+            "message": "Groqi olemi või seadme ID kuulub juba teisele teenusele. Lahenda registrikonflikt enne selle konto uuesti laadimist."
         },
         "structured_incompatible": {
             "message": "JSON-skeemile vastavat väljundit ei saa kasutada koos voogedastuse ega tööriistadega."
@@ -883,6 +918,14 @@
             "options": {
                 "word": "Sõna",
                 "segment": "Lõik"
+            }
+        },
+        "reset_options": {
+            "options": {
+                "max_tokens": "Väljundtokenite ülempiir",
+                "seed": "Seed",
+                "top_p": "Top P",
+                "stop": "Peatamisjadad"
             }
         }
     }
