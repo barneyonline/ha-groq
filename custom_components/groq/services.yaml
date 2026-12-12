@@ -505,6 +505,8 @@ transcribe_audio:
               value: zh-CN
             - label: Polish
               value: pl-PL
+            - label: Catalan
+              value: ca-ES
     prompt:
       required: false
       advanced: true

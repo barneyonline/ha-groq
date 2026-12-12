@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### ✨ New features
+
+- Add Catalan (`ca-ES`) to Speech-to-Text configuration and action language options so Groq can be selected in Catalan Assist pipelines. Preserve Catalan locale defaults and send the `ca` language hint to Groq.
+
 ## v2.4.2 - 2026-12-11
 
 ### ✨ New features

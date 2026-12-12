@@ -233,6 +233,7 @@ STT_LANGUAGE_OPTIONS = [
     {"value": "ko-KR", "label": "Korean"},
     {"value": "zh-CN", "label": "Chinese"},
     {"value": "pl-PL", "label": "Polish"},
+    {"value": "ca-ES", "label": "Catalan"},
 ]
 STT_LANGUAGES = [option["value"] for option in STT_LANGUAGE_OPTIONS]
 DEFAULT_STT_LANGUAGE = "en-US"
