@@ -8,6 +8,7 @@ from base64 import b64decode, b64encode
 from binascii import Error as BinasciiError
 from collections.abc import Awaitable, Callable, Coroutine
 from copy import deepcopy
+from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -264,6 +265,13 @@ ServiceHandler = Callable[[ServiceCall], Coroutine[Any, Any, GroqServiceResponse
 
 def _cache_key(namespace: str, data: dict[str, Any]) -> str:
     """Return a stable cache key without exposing raw prompt text."""
+    if image_url := data.get("image_url"):
+        # Avoid a second full data URL in both JSON text and encoded bytes.
+        digest = sha256()
+        for start in range(0, len(image_url), JSON_EXECUTOR_THRESHOLD):
+            chunk = image_url[start : start + JSON_EXECUTOR_THRESHOLD]
+            digest.update(chunk.encode("utf-8", errors="surrogatepass"))
+        data = {**data, "image_url": digest.hexdigest()}
     encoded = json.dumps(data, sort_keys=True, default=str, separators=(",", ":"))
     return f"{namespace}:{sha256(encoded.encode('utf-8')).hexdigest()}"
 
@@ -740,12 +748,17 @@ async def _ensure_media_access(
     )
 
 
+def _is_inline_image(image_url: str) -> bool:
+    """Check the scheme and media prefix without copying the payload."""
+    return image_url[: len("data:image/")].lower() == "data:image/"
+
+
 def _validate_image_url(image_url: str) -> str:
     """Return a supported image URL or raise a service validation error."""
     parsed = urlparse(image_url)
     if parsed.scheme in {"http", "https"} and parsed.netloc:
         return image_url
-    if parsed.scheme == "data" and image_url.lower().startswith("data:image/"):
+    if parsed.scheme == "data" and _is_inline_image(image_url):
         _validate_data_image_size(image_url)
         return image_url
     raise _service_error(
@@ -906,8 +919,17 @@ async def _image_from_media_source(hass: HomeAssistant, image_file: str) -> str:
     )
 
 
-async def _image_url_from_call(hass: HomeAssistant, call: ServiceCall) -> str:
-    """Resolve the image source selected for a vision service call."""
+@dataclass(frozen=True, slots=True)
+class _DeferredInlineImage:
+    """A direct inline URL that requires validation before generation."""
+
+    url: str
+
+
+async def _image_url_from_call(
+    hass: HomeAssistant, call: ServiceCall, *, defer_inline_validation: bool = False
+) -> str | _DeferredInlineImage:
+    """Resolve the selected source and preserve any pending validation."""
     if camera_image := await _image_from_camera_target(hass, call):
         return camera_image
     if image_file := call.data.get(ATTR_IMAGE_FILE):
@@ -917,6 +939,8 @@ async def _image_url_from_call(hass: HomeAssistant, call: ServiceCall) -> str:
         await _ensure_media_access(hass, call, admin_only=True)
         return await _image_from_local_path(hass, image_path)
     if image_url := call.data.get(ATTR_IMAGE_URL):
+        if defer_inline_validation and _is_inline_image(image_url):
+            return _DeferredInlineImage(image_url)
         return await hass.async_add_executor_job(_validate_image_url, image_url)
     raise _service_error(
         "image_source_required",
@@ -1176,11 +1200,19 @@ def _handle_vision(
             entry=entry,
             service_data=service_data,
         )
+        cacheable = service_prompt_caching(
+            entry, service_data
+        ) and _prompt_cache_allowed(runtime, model)
+        source = await _image_url_from_call(
+            hass, call, defer_inline_validation=cacheable
+        )
         request = VisionRequest(
             prompt=call.data[ATTR_PROMPT],
             model=model,
             system_prompt=_service_value(call, service_data, ATTR_SYSTEM_PROMPT),
-            image_url=await _image_url_from_call(hass, call),
+            image_url=(
+                source.url if isinstance(source, _DeferredInlineImage) else source
+            ),
             service_id=service_data.get(UNIQUE_ID),
             config_subentry_id=service_data.get(CONF_SUBENTRY_ID),
             protect_free_tier=_service_protect_free_tier(service_data),
@@ -1198,12 +1230,15 @@ def _handle_vision(
                     "image_url": request.image_url,
                 },
             )
-            if service_prompt_caching(entry, service_data)
-            and _prompt_cache_allowed(runtime, request.model)
+            if cacheable
             else None
         )
 
         async def generate() -> GroqServiceResponse:
+            # Only a successful generation can populate this exact input key.
+            # The shared worker validates once even for overlapping misses.
+            if isinstance(source, _DeferredInlineImage):
+                await hass.async_add_executor_job(_validate_image_url, source.url)
             result = await runtime.client.async_analyze_image(request)
             return {
                 "text": result.text,

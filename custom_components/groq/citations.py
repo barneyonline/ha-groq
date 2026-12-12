@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlsplit
 
 
-def extract_citations(message: dict[str, Any]) -> list[dict[str, str]]:
-    """Return unique HTTP source URLs from annotations, searches and browsing."""
-    candidates: list[Any] = []
+def _candidates(message: dict[str, Any]) -> Iterator[Any]:
+    """Visit sources in provider order until the output limit is reached."""
     for key in ("annotations", "citations"):
         if isinstance(message.get(key), list):
-            candidates.extend(message[key])
+            yield from message[key]
     for tool in message.get("executed_tools") or []:
         if not isinstance(tool, dict):
             continue
@@ -19,12 +19,16 @@ def extract_citations(message: dict[str, Any]) -> list[dict[str, str]]:
         if isinstance(results, dict):
             results = results.get("results", [])
         if isinstance(results, list):
-            candidates.extend(results)
+            yield from results
         if isinstance(tool.get("browser_results"), list):
-            candidates.extend(tool["browser_results"])
+            yield from tool["browser_results"]
+
+
+def extract_citations(message: dict[str, Any]) -> list[dict[str, str]]:
+    """Return unique HTTP source URLs from annotations, searches and browsing."""
     sources: list[dict[str, str]] = []
     seen: set[str] = set()
-    for candidate in candidates:
+    for candidate in _candidates(message):
         if isinstance(candidate, str):
             candidate = {"url": candidate}
         if not isinstance(candidate, dict):
@@ -33,7 +37,9 @@ def extract_citations(message: dict[str, Any]) -> list[dict[str, str]]:
         if not isinstance(candidate, dict):
             continue
         url = candidate.get("url")
-        if not isinstance(url, str) or len(url) > 4096 or any(c.isspace() for c in url):
+        if not isinstance(url, str) or len(url) > 4096 or url in seen:
+            continue
+        if any(c.isspace() for c in url):
             continue
         try:
             parsed = urlsplit(url)
@@ -45,8 +51,6 @@ def extract_citations(message: dict[str, Any]) -> list[dict[str, str]]:
             ):
                 continue
         except ValueError:
-            continue
-        if url in seen:
             continue
         seen.add(url)
         title = candidate.get("title")

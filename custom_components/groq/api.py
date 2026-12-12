@@ -26,7 +26,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
 from .async_utils import RequestFlight, async_await_owned
-from .audio_files import AudioSpoolBudget
+from .audio_files import AudioResourceBudget
 from .citations import extract_citations
 from .compound_tools import (
     compound_builtin_tools_payload_value,
@@ -606,14 +606,14 @@ class GroqApiClient:
         stream_timeout: aiohttp.ClientTimeout | None = None,
         auth_failure_callback: Callable[[], None] | None = None,
         entry_id: str | None = None,
-        audio_spool_budget: AudioSpoolBudget | None = None,
+        audio_resource_budget: AudioResourceBudget | None = None,
         tool_slots: ToolCallSlots | None = None,
         repair_context_is_current: Callable[[], bool] | None = None,
     ) -> None:
         self._hass = hass
         self.usage = GroqUsage()
         self.tool_slots = tool_slots or ToolCallSlots()
-        self.audio_spool_budget = audio_spool_budget or AudioSpoolBudget()
+        self.audio_resource_budget = audio_resource_budget or AudioResourceBudget()
         self._entry_id = entry_id
         self._closed = False
         self._api_key = api_key
@@ -756,64 +756,66 @@ class GroqApiClient:
             return models
         return await self._async_hydrate_models(models, model_items)
 
-    async def async_retrieve_model(self, model_id: str) -> GroqModel:
+    async def async_retrieve_model(
+        self, model_id: str, *, on_auth_failure: Callable[[], None] | None = None
+    ) -> GroqModel:
         """Return detailed metadata for one Groq model."""
         payload = await self._request_json(
             "GET",
             f"{MODELS_PATH}/{quote(model_id, safe='')}",
+            on_auth_failure=on_auth_failure,
         )
         return model_from_api(payload)
-
-    async def _async_hydrate_model(
-        self,
-        model: GroqModel,
-        raw_model: dict[str, Any] | None = None,
-    ) -> GroqModel:
-        """Fetch model detail when the list response lacks token limits."""
-        force_detail = raw_model is not None and (
-            "context_window" not in raw_model
-            or "max_completion_tokens" not in raw_model
-        )
-        if not force_detail and (
-            model.context_window is not None and model.max_completion_tokens is not None
-        ):
-            return model
-        try:
-            detail = await self.async_retrieve_model(model.model_id)
-            return detail if detail.model_id == model.model_id else model
-        except (GroqApiError, ConfigEntryAuthFailed) as err:
-            _LOGGER.debug(
-                "Could not fetch Groq model detail for %s: %s", model.model_id, err
-            )
-            return model
 
     async def _async_hydrate_models(
         self,
         models: list[GroqModel],
         raw_models: list[dict[str, Any]] | None = None,
     ) -> list[GroqModel]:
-        """Fetch model details with bounded concurrency."""
-        if not models:
-            return []
-        semaphore = asyncio.Semaphore(MODEL_DETAIL_CONCURRENCY)
-        if raw_models is None:
-            raw_model_items: list[dict[str, Any] | None] = [None for _model in models]
-        else:
-            raw_model_items = list(raw_models)
+        """Fetch missing limits in list order with a bounded worker pool."""
+        pending = deque(
+            index
+            for index, model in enumerate(models)
+            if model.context_window is None
+            or model.max_completion_tokens is None
+            or (
+                raw_models is not None
+                and (
+                    "context_window" not in raw_models[index]
+                    or "max_completion_tokens" not in raw_models[index]
+                )
+            )
+        )
+        if not pending:
+            return models
+        hydrated = models.copy()
 
-        async def hydrate(
-            model: GroqModel,
-            raw_model: dict[str, Any] | None,
-        ) -> GroqModel:
-            async with semaphore:
-                return await self._async_hydrate_model(model, raw_model)
+        async def hydrate() -> None:
+            while pending:
+                index = pending.popleft()
+                model_id = models[index].model_id
+                try:
+                    detail = await self.async_retrieve_model(
+                        model_id, on_auth_failure=pending.clear
+                    )
+                except ConfigEntryAuthFailed:
+                    # Keep list metadata for this row and any skipped rows.
+                    return
+                except GroqApiError as err:
+                    _LOGGER.debug(
+                        "Could not fetch Groq model detail for %s: %s", model_id, err
+                    )
+                    continue
+                if detail.model_id == model_id:
+                    hydrated[index] = detail
 
         tasks = [
-            asyncio.create_task(hydrate(model, raw_model))
-            for model, raw_model in zip(models, raw_model_items)
+            asyncio.create_task(hydrate())
+            for _ in range(min(MODEL_DETAIL_CONCURRENCY, len(pending)))
         ]
         try:
-            return await asyncio.gather(*tasks)
+            await asyncio.gather(*tasks)
+            return hydrated
         except BaseException:
             for task in tasks:
                 if not task.done() and not task.cancelling():
@@ -1244,6 +1246,7 @@ class GroqApiClient:
         repair_service_id: str | None = None,
         repair_subentry_id: str | None = None,
         repair_model: str | None = None,
+        on_auth_failure: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         """Perform a JSON request and return a JSON object."""
         self.ensure_open()
@@ -1277,19 +1280,25 @@ class GroqApiClient:
             ) as response:
                 if not self._closed:
                     self._rate_limiter.update_from_headers(guard_key, response.headers)
-                if response.status == 401:
-                    raise self._authentication_failed()
-                body = await _read_limited_response(
-                    response, MAX_JSON_RESPONSE_BYTES, "API"
-                )
-                await self._async_raise_http_error(
-                    response.status,
-                    response.headers,
-                    body,
-                    repair_payload,
-                    repair_service_id,
-                    repair_subentry_id,
-                )
+                try:
+                    if response.status == 401:
+                        raise self._authentication_failed()
+                    body = await _read_limited_response(
+                        response, MAX_JSON_RESPONSE_BYTES, "API"
+                    )
+                    await self._async_raise_http_error(
+                        response.status,
+                        response.headers,
+                        body,
+                        repair_payload,
+                        repair_service_id,
+                        repair_subentry_id,
+                    )
+                except ConfigEntryAuthFailed:
+                    # Stop sibling workers before response cleanup can yield.
+                    if on_auth_failure is not None:
+                        on_auth_failure()
+                    raise
                 payload = await async_decode_json_body(
                     self._hass, self._decode_json, body
                 )

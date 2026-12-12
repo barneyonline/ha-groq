@@ -8,6 +8,12 @@ All notable changes to this project will be documented in this file.
 
 - Add Catalan (`ca-ES`) to Speech-to-Text configuration and action language options so Groq can be selected in Catalan Assist pipelines. Preserve Catalan locale defaults and send the `ca` language hint to Groq.
 
+### 🔧 Improvements
+
+- Limit each account to two concurrent FFmpeg processes and 32 waiting jobs. Additional jobs fail while the queue is full.
+- Reduce memory use for cached inline images and skip repeated validation of duplicate citations.
+- Skip complete models during detail refresh and stop starting requests when authentication fails.
+
 ## v2.4.2 - 2026-12-11
 
 ### ✨ New features

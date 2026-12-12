@@ -1,4 +1,4 @@
-"""Validate audio container contracts at the STT and TTS boundaries."""
+"""Validate audio processing contracts at the STT and TTS boundaries."""
 
 import asyncio
 import io
@@ -6,10 +6,17 @@ import json
 import math
 import struct
 import wave
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.components import stt
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.groq import audio_files, runtime, tts
+from custom_components.groq.errors import GroqApiError
 
 from custom_components.groq.stt import GroqSTTEntity
 from custom_components.groq.tts import GroqTTSEntity
@@ -218,3 +225,104 @@ async def test_large_wav_drops_input_storage_before_transcription():
     finally:
         tracemalloc.stop()
     assert result.text == "ok"
+
+
+async def test_ffmpeg_slots_span_reloads_and_drain_before_reuse(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = MockConfigEntry(domain="groq", data={"api_key": "fixture"})
+    entry.add_to_hass(hass)
+    old = runtime.build_runtime(hass, entry).client
+    new = runtime.build_runtime(hass, entry).client
+    voices = [GroqTTSEntity(hass, entry, client) for client in (old, new)]
+    launched = []
+    cleaning = asyncio.Event()
+    finish_cleanup = asyncio.Event()
+    release = asyncio.Event()
+
+    async def spawn(*cmd: str, **kwargs: Any) -> SimpleNamespace:
+        launched.append(cmd[-1])
+        return SimpleNamespace(returncode=0)
+
+    async def communicate(
+        process: SimpleNamespace, data: bytes | None
+    ) -> tuple[bytes, bytes]:
+        await release.wait()
+        return b"audio", b""
+
+    async def stop(process: SimpleNamespace) -> None:
+        cleaning.set()
+        await finish_cleanup.wait()
+
+    monkeypatch.setattr(tts.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(tts, "async_communicate_audio", communicate)
+    monkeypatch.setattr(tts, "async_stop_audio_process", stop)
+    tasks = []
+
+    async def start(voice: GroqTTSEntity, label: str) -> asyncio.Task[bytes]:
+        task = asyncio.create_task(voice._async_run_ffmpeg(["ffmpeg", label]))
+        tasks.append(task)
+        await asyncio.sleep(0)
+        return task
+
+    try:
+        async with asyncio.timeout(3):
+            first = await start(voices[0], "convert")
+            second = await start(voices[1], "stitch")
+            queued = await start(voices[0], "cancelled")
+            next_call = await start(voices[1], "next")
+            assert launched == ["convert", "stitch"]
+            with monkeypatch.context() as limits:
+                limits.setattr(audio_files, "MAX_FFMPEG_QUEUED", 2)
+                with pytest.raises(GroqApiError, match="queue is full"):
+                    await voices[0]._async_run_ffmpeg(["ffmpeg", "overflow"])
+            queued.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await queued
+            first.cancel()
+            await cleaning.wait()
+            assert launched == ["convert", "stitch"]
+            finish_cleanup.set()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+            release.set()
+            assert await asyncio.gather(second, next_call) == [b"audio", b"audio"]
+            assert launched == ["convert", "stitch", "next"]
+            await old.async_shutdown()
+            with pytest.raises(GroqApiError, match="unloaded"):
+                await voices[0]._async_run_ffmpeg(["ffmpeg", "retired"])
+            assert len(launched) == 3
+    finally:
+        finish_cleanup.set()
+        release.set()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await new.async_shutdown()
+
+
+async def test_full_audio_queue_does_not_invalidate_ffmpeg(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entry = MockConfigEntry(domain="groq", data={"api_key": "fixture"})
+    entry.add_to_hass(hass)
+    client = runtime.build_runtime(hass, entry).client
+    voice = GroqTTSEntity(
+        hass,
+        entry,
+        client,
+        {"model": "fixture", "voice": "fixture", "normalize_audio": True},
+    )
+    voice._ffmpeg_capabilities.add(("wav", True, None))
+    monkeypatch.setattr(
+        client, "async_synthesize_speech", AsyncMock(return_value=b"audio")
+    )
+    monkeypatch.setattr(audio_files, "MAX_FFMPEG_QUEUED", 0)
+    budget = client.audio_resource_budget
+    async with budget.ffmpeg_slot(), budget.ffmpeg_slot():
+        assert await voice.async_get_tts_audio(
+            "Hello", "en", {"response_format": "wav"}
+        ) == (None, None)
+    assert "Groq audio processing queue is full" in caplog.text
+    assert ("wav", True, None) in voice._ffmpeg_capabilities
+    await client.async_shutdown()
