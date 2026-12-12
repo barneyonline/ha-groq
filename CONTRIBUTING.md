@@ -67,18 +67,16 @@ scripts/test python -m pytest tests/components/groq -q
 scripts/test python -m pytest -q
 ```
 
-The primary harness uses Home Assistant 2026.11.0. Verify the advertised minimum
+The primary harness uses Home Assistant 2026.12.0. Verify the advertised minimum
 separately with `scripts/test --minimum python -m pytest tests/components/groq -q`.
-Run the Home Assistant 2026.12 compatibility job locally with
-`scripts/test --compatibility python -m pytest tests/components/groq -q`.
 Each environment verifies the actual Core and helper versions and runs dependency checks
 when built. The test image uses digest-pinned Python 3.14 and installs only Core,
 the matching helper, and the component dependencies needed by Groq. `HA_VERSION`
 overrides must match the helper dependency; incompatible versions fail before
-tests. `PYTHON_IMAGE` overrides the interpreter image. Stop the minimum or
-compatibility container with `scripts/test --minimum --stop` or
-`scripts/test --compatibility --stop`. The old `HA_IMAGE` override is rejected;
-use `HA_VERSION` for Core and `PYTHON_IMAGE` for the interpreter image instead.
+tests. `PYTHON_IMAGE` overrides the interpreter image. Stop the minimum
+container with `scripts/test --minimum --stop`. To remove the retired beta container,
+run `scripts/test --compatibility --stop` in its original worktree.
+The old `HA_IMAGE` override is rejected. Use `HA_VERSION` for Core and `PYTHON_IMAGE` for the interpreter image instead.
 
 ### Managed cloud environment
 
@@ -104,7 +102,7 @@ Use `scripts/cloud-environment reset` only for an explicit reset: it removes thi
 worktree's test container and rebuilds with `--pull --no-cache`. Ordinary startup
 reuses the image and build cache. Keep only the Docker environment; a separate
 native virtualenv and copied HA source are unnecessary. Start the digest-pinned
-HA 2026.11.0 `ha-runtime` service only for manual UI checks.
+HA 2026.12.0 `ha-runtime` service only for manual UI checks.
 
 `scripts/strict-typing` discovers the installed HA source for actual interface checks.
 Run `scripts/test python scripts/check_ha_typing.py` for positive and negative typing
@@ -115,16 +113,16 @@ measures warmed local overhead with mocked provider I/O; it is not live latency.
 ## Warnings And CI Logs
 
 Pytest treats Python warnings as errors. The filters in `pytest.ini` match
-specific upstream messages and modules. Home Assistant 2026.11.0 still uses
+specific upstream messages and modules. Home Assistant 2026.12.0 still uses
 the `app["hass"]` string key, which triggers an aiohttp `NotAppKeyWarning`.
-The 2026.12 beta test helper imports Home Assistant's HTTP server and
+The 2026.12 test helper imports Home Assistant's HTTP server and
 `backoff`, which emit deprecations during pytest startup. Recheck these filters
 when updating the corresponding Core pin. Warnings from Groq still fail tests,
 and the import-time check also rejects integration deprecations. Use
 `-W always` only to audit filtered warnings because it overrides this policy.
 
 Python warnings and logging records are separate. CI retains WARNING-level
-runtime logs for the primary, minimum-version and compatibility profiles,
+runtime logs for the primary and minimum-version profiles,
 including failed test runs.
 Keep production error logs visible. Tests that exercise API failures, oversized
 audio, or missing ffmpeg should assert the expected records with `caplog`.

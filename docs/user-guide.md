@@ -83,7 +83,7 @@ Each configured Groq service creates its own Home Assistant device and the relev
 
 ## Requirements
 
-- Home Assistant `2026.11.0` or newer.
+- Home Assistant `2026.12.0` or newer.
 - A Groq API key from [Groq Console](https://console.groq.com/).
 - Network access from Home Assistant to `https://api.groq.com`.
 - Optional: `ffmpeg` on the Home Assistant host if you enable TTS audio normalization, Long TTS, or processed playback conversion.
@@ -385,7 +385,7 @@ across account reloads. A matching successful request or removal of the affected
 configuration clears the notice. During account setup or reload, Groq also
 clears model access notices when a request override differs from the service's
 configured model. Groq clears an account-level notice if the model is absent
-from the account configuration. On Home Assistant 2026.12, deleting a service
+from the account configuration. Deleting a service
 also removes repairs linked to that service. Groq checks stored repairs for deleted
 services at startup, even when the provider is offline. Disabling an account hides
 its notices, and removing the account deletes them. Existing notices gain

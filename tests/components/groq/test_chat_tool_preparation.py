@@ -16,7 +16,7 @@ from custom_components.groq import chat
 from custom_components.groq.ai_task import GroqAITaskEntity
 from custom_components.groq.api import TextGenerationRequest
 from custom_components.groq.model_registry import GroqModelRegistry
-from custom_components.groq.text_generation import request_context_window_error
+from custom_components.groq.text_generation import async_request_context_window_error
 
 from .test_foundation import DummyEntry
 from .test_transport_architecture import Hass
@@ -151,10 +151,12 @@ async def test_chat_tool_payload_preparation_keeps_wire_and_guard_semantics(
             "light": "one"
         }
         request = TextGenerationRequest(prompt="read", model=_MODEL, messages=messages)
-        cached = request_context_window_error(
-            registry, request, string_estimates=cache.string_estimates
+        cached = await async_request_context_window_error(
+            hass, registry, request, string_estimates=cache.string_estimates
         )
-        assert cached == request_context_window_error(registry, request)
+        assert cached == await async_request_context_window_error(
+            hass, registry, request
+        )
         assert (cached is not None) is large
 
     assert executor.call_count == int(large)

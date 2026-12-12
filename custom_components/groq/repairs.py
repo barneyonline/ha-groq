@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from hashlib import sha1
 from typing import Any
@@ -234,20 +233,6 @@ def _used_historical_identifier(
     )
 
 
-def _issue_ownership(entry_id: str | None, subentry_id: str | None) -> dict[str, Any]:
-    """Use native subentry ownership where Core supports it."""
-    if not hasattr(ir, "async_refresh_issues"):
-        return {}
-    ownership = {"config_entry_id": entry_id}
-    if (
-        hasattr(ir.IssueEntry, "config_subentry_id")
-        and entry_id is not None
-        and subentry_id is not None
-    ):
-        ownership["config_subentry_id"] = subentry_id
-    return ownership
-
-
 def _current_service_repair(
     hass: HomeAssistant,
     key: _RepairKey,
@@ -341,11 +326,7 @@ def _create_issue(
         current_ids = {target_id}
         identifier = service_id
         owner = None
-        if (
-            entry_id is not None
-            and service_id is not None
-            and hasattr(ir, "async_refresh_issues")
-        ):
+        if entry_id is not None and service_id is not None:
             target = _current_service_repair(
                 hass, key, entry_id, service_id, subentry_id
             )
@@ -371,7 +352,8 @@ def _create_issue(
             hass,
             DOMAIN,
             target_id,
-            **_issue_ownership(entry_id, owner),
+            config_entry_id=entry_id,
+            config_subentry_id=owner,
             is_fixable=False,
             is_persistent=True,
             issue_domain=DOMAIN,
@@ -399,10 +381,8 @@ def _create_issue(
 
 
 def _recorded_subentry_id(issue: ir.IssueEntry) -> str | None:
-    """Read the recorded owner across Core versions."""
-    value = getattr(issue, "config_subentry_id", None) or (issue.data or {}).get(
-        CONF_SUBENTRY_ID
-    )
+    """Fall back to stored metadata for repairs created before native ownership."""
+    value = issue.config_subentry_id or (issue.data or {}).get(CONF_SUBENTRY_ID)
     return value if isinstance(value, str) else None
 
 
@@ -416,11 +396,7 @@ def _delete_issue(
     """Clear issues from a matching request with current ownership."""
 
     def delete() -> None:
-        if (
-            entry_id is not None
-            and service_id is not None
-            and hasattr(ir, "async_refresh_issues")
-        ):
+        if entry_id is not None and service_id is not None:
             if not ir.async_get(hass).issues:
                 return
             target = _current_service_repair(
@@ -562,14 +538,14 @@ def _adopt_issue_ownership(
     matches: list[dict[str, Any]],
 ) -> bool:
     """Link an active repair in place, preserving its dismissal."""
-    current_entry_id = getattr(issue, "config_entry_id", None)
+    current_entry_id = issue.config_entry_id
     if (
         current_entry_id not in (None, entry_id)
         or not issue.active
         or issue.is_fixable is None
         or issue.severity is None
         or issue.translation_key is None
-        or getattr(issue, "config_subentry_id", None) is not None
+        or issue.config_subentry_id is not None
     ):
         return False
     data = issue.data
@@ -590,16 +566,14 @@ def _adopt_issue_ownership(
         and not data["service_id"]
     ):
         data = {**data, CONF_SUBENTRY_ID: owner}
-    ownership = _issue_ownership(entry_id, owner)
-    if current_entry_id == entry_id and (
-        "config_subentry_id" not in ownership and data == issue.data
-    ):
+    if current_entry_id == entry_id and owner is None and data == issue.data:
         return False
     ir.async_create_issue(
         hass,
         DOMAIN,
         issue_id,
-        **ownership,
+        config_entry_id=entry_id,
+        config_subentry_id=owner,
         breaks_in_ha_version=issue.breaks_in_ha_version,
         data=data,
         is_fixable=issue.is_fixable,
@@ -615,8 +589,6 @@ def _adopt_issue_ownership(
 
 def async_reconcile_startup_issues(hass: HomeAssistant) -> None:
     """Adopt stored repairs and drop removed-service repairs before discovery."""
-    if not hasattr(ir, "async_refresh_issues"):
-        return
 
     def reconcile() -> None:
         entries = {
@@ -627,7 +599,7 @@ def async_reconcile_startup_issues(hass: HomeAssistant) -> None:
             if domain != DOMAIN or not issue_id.startswith(_ISSUE_PREFIXES):
                 continue
             data = issue.data or {}
-            entry_id = getattr(issue, "config_entry_id", None) or data.get("entry_id")
+            entry_id = issue.config_entry_id or data.get("entry_id")
             if entry_id is None and not data:
                 if (
                     recovered := _recover_legacy_issue_data(
@@ -769,20 +741,15 @@ def async_reconcile_entry_issues(
             if domain == DOMAIN
             and issue_id.startswith(_ISSUE_PREFIXES)
             and (
-                getattr(issue, "config_entry_id", None)
+                issue.config_entry_id
                 or (issue.data or {}).get("entry_id", entry.entry_id)
             )
             == entry.entry_id
         }
-        refresh_issues = getattr(ir, "async_refresh_issues", None)
         # Include legacy issues by exact ID: filtering by native ownership would
         # exclude them before adoption. Never refresh around platform forwarding;
         # setup does not recheck request-time access/ffmpeg failures.
-        with (
-            refresh_issues(hass, DOMAIN, issue_ids=issues)
-            if refresh_issues is not None
-            else nullcontext()
-        ) as refresh:
+        with ir.async_refresh_issues(hass, DOMAIN, issue_ids=issues) as refresh:
             for issue_id, issue in issues.items():
                 data = issue.data or {}
                 # Core can retain an ignored, inactive issue without its former
@@ -792,14 +759,12 @@ def async_reconcile_entry_issues(
                     not issue.active
                     and issue.dismissed_version is not None
                     and "entry_id" not in data
-                    and getattr(issue, "config_entry_id", None) is None
+                    and issue.config_entry_id is None
                 ):
-                    if refresh is not None:
-                        refresh.async_keep([issue_id])
+                    refresh.async_keep([issue_id])
                     continue
                 obsolete = remove_entry or (
-                    "entry_id" not in data
-                    and getattr(issue, "config_entry_id", None) is None
+                    "entry_id" not in data and issue.config_entry_id is None
                 )
                 service_scoped, matches = _issue_service_matches(entry, issue, services)
                 obsolete |= (
@@ -833,10 +798,8 @@ def async_reconcile_entry_issues(
                     except ValueError:
                         obsolete = True
                 if obsolete:
-                    if refresh is None:
-                        ir.async_delete_issue(hass, DOMAIN, issue_id)
                     continue
-                if refresh is not None and not _adopt_issue_ownership(
+                if not _adopt_issue_ownership(
                     hass, issue_id, issue, entry.entry_id, matches
                 ):
                     refresh.async_keep([issue_id])

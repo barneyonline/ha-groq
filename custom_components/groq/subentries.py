@@ -86,7 +86,7 @@ def service_data_for_type(
     service_type: str,
 ) -> list[dict[str, Any]]:
     """Return configured subentry data for a single Groq service type."""
-    return [dict(data) for data in service_data_by_type(entry).get(service_type, ())]
+    return list(service_data_by_type(entry).get(service_type, ()))
 
 
 def _ordered_moves(

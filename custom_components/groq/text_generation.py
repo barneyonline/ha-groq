@@ -731,21 +731,6 @@ def _payload_token_estimate(
     return tokens
 
 
-def request_context_window_error(
-    model_registry: GroqModelRegistry,
-    request: TextGenerationRequest,
-    *,
-    string_estimates: dict[int, tuple[str, int]] | None = None,
-) -> str | None:
-    """Return an error when a request is too large for the model context window."""
-    context_window = model_registry.context_window(request.model)
-    if context_window is None:
-        return None
-    return _context_window_error(
-        context_window, request, _context_payload(request), string_estimates
-    )
-
-
 async def async_request_context_window_error(
     hass: HomeAssistant,
     model_registry: GroqModelRegistry,

@@ -1631,7 +1631,8 @@ async def test_config_flow_dynamic_model_and_locale_fallback_branches(monkeypatc
     assert registry.models_for_feature(GroqFeature.TEXT_GENERATION)
 
 
-def test_flow_schema_and_text_generation_helpers_cover_branches():
+@pytest.mark.asyncio
+async def test_flow_schema_and_text_generation_helpers_cover_branches(hass):
     assert _model_default({}, CONF_MODEL, "fallback", []) == "fallback"
     assert _model_default({}, CONF_MODEL, "fallback", ["first"]) == "first"
     assert service_type_schema()({"service_type": FEATURE_TEXT_GENERATION})
@@ -1932,14 +1933,16 @@ def test_flow_schema_and_text_generation_helpers_cover_branches():
         include_built_ins=False,
     )
     assert (
-        text_generation_module.request_context_window_error(
+        await text_generation_module.async_request_context_window_error(
+            hass,
             tiny_registry,
             TextGenerationRequest(prompt="short", model="tiny-text", max_tokens=1),
         )
         is None
     )
     assert "40 token context window" in (
-        text_generation_module.request_context_window_error(
+        await text_generation_module.async_request_context_window_error(
+            hass,
             tiny_registry,
             TextGenerationRequest(
                 prompt="x" * 95,
@@ -1951,7 +1954,8 @@ def test_flow_schema_and_text_generation_helpers_cover_branches():
         or ""
     )
     assert (
-        text_generation_module.request_context_window_error(
+        await text_generation_module.async_request_context_window_error(
+            hass,
             GroqModelRegistry(include_built_ins=False),
             TextGenerationRequest(prompt="p", model="unknown-model"),
         )
@@ -1960,7 +1964,8 @@ def test_flow_schema_and_text_generation_helpers_cover_branches():
     assert text_generation_module._payload_token_estimate({"bad": object()}) == 0
     assert text_generation_module._payload_token_estimate(None) == 0
     assert (
-        text_generation_module.request_context_window_error(
+        await text_generation_module.async_request_context_window_error(
+            hass,
             tiny_registry,
             TextGenerationRequest(
                 prompt="short",
@@ -1983,11 +1988,9 @@ def test_flow_schema_and_text_generation_helpers_cover_branches():
     ) == {"advanced_options": False, "response_format": "mp3"}
     assert clean_service_input({"response_format": " "}) == {}
     with pytest.raises(ValueError, match="invalid"):
-        asyncio.run(validate_user_input({"api_key": "key", "enabled_features": 1}))
-    asyncio.run(
-        validate_user_input(
-            {"api_key": "key", "enabled_features": FEATURE_TEXT_GENERATION}
-        )
+        await validate_user_input({"api_key": "key", "enabled_features": 1})
+    await validate_user_input(
+        {"api_key": "key", "enabled_features": FEATURE_TEXT_GENERATION}
     )
 
     entry = DummyEntry()

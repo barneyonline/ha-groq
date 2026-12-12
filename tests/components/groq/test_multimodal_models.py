@@ -21,7 +21,7 @@ from custom_components.groq.structured import (
     strict_schema_compatible,
     validate_structured_options,
 )
-from custom_components.groq.text_generation import request_context_window_error
+from custom_components.groq.text_generation import async_request_context_window_error
 
 from .test_attachment_history_budget import _chat_log, _image, _user
 from .test_foundation import (
@@ -58,10 +58,11 @@ async def test_image_limits_across_turns(hass, tmp_path):
     assert ImageAttachmentBudget.for_model(MUSE_VISION_MODEL).remaining_count == 5
 
 
-def test_qwen_image_tokens_count_towards_context():
+@pytest.mark.asyncio
+async def test_qwen_image_tokens_count_towards_context(hass):
     registry = GroqModelRegistry([GroqModel(QWEN_VISION_MODEL, context_window=2048)])
     request = VisionRequest(model=QWEN_VISION_MODEL, prompt="Describe", image_url="x")
-    assert request_context_window_error(registry, request)
+    assert await async_request_context_window_error(hass, registry, request)
 
 
 @pytest.mark.asyncio
