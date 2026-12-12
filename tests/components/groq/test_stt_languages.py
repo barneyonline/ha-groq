@@ -61,6 +61,9 @@ def test_stt_selector_languages() -> None:
         ("pl", "pl-PL"),
         ("pl-PL", "pl-PL"),
         ("pl_PL", "pl-PL"),
+        ("ca", "ca-ES"),
+        ("ca-ES", "ca-ES"),
+        ("ca_ES", "ca-ES"),
     ],
 )
 def test_stt_locale_defaults(locale: str, expected: str) -> None:
@@ -154,10 +157,15 @@ async def test_assist_discovers_groq(
     connection.send_message.assert_called_once()
     result = connection.send_message.call_args.args[0]
     assert result["success"]
-    assert any(
-        provider["engine_id"] == entity_id and locale in provider["supported_languages"]
+    supported = next(
+        provider["supported_languages"]
         for provider in result["result"]["providers"]
+        if provider["engine_id"] == entity_id
     )
+    if locale == "pt-BR":
+        assert set(supported) == {"pt-BR", "pt-PT"}
+    else:
+        assert supported == [locale]
 
 
 @pytest.mark.asyncio

@@ -141,7 +141,8 @@ households, configure a separate service for each spoken language.
 
 The `groq.transcribe_audio` action offers the same choices. Its optional
 `language` field overrides the service for that recording. For example,
-`pt-BR` sends `pt` and Norwegian Bokmål (`nb-NO`) sends `no` to Whisper.
+Catalan (`ca-ES`) sends `ca`, Brazilian Portuguese (`pt-BR`) sends `pt`,
+and Norwegian Bokmål (`nb-NO`) sends `no` to Whisper.
 
 Use **Vocabulary and context** in the Speech-to-Text service for names and terms
 Whisper should spell correctly, for example
