@@ -36,6 +36,7 @@ from .api import (
     StructuredGenerationRequest,
     TextGenerationRequest,
     VisionRequest,
+    transcription_guard_key,
 )
 from .attachments import read_bounded_file
 from .compound_tools import compound_builtin_tools_request_value
@@ -1375,6 +1376,8 @@ def _handle_transcribe_audio(
                 service_data.get(CONF_LANGUAGE, DEFAULT_STT_LANGUAGE),
             )
         )
+        service_id = service_data.get(UNIQUE_ID)
+        protect_free_tier = _service_protect_free_tier(service_data)
         kwargs: dict[str, Any] = dict(
             model=model,
             language=language,
@@ -1385,10 +1388,13 @@ def _handle_transcribe_audio(
                 if translate
                 else _service_value(call, service_data, ATTR_PROMPT)
             ),
-            service_id=service_data.get(UNIQUE_ID),
+            service_id=service_id,
             config_subentry_id=service_data.get(CONF_SUBENTRY_ID),
-            protect_free_tier=_service_protect_free_tier(service_data),
+            protect_free_tier=protect_free_tier,
         )
+        guard_key = transcription_guard_key(service_id, protect_free_tier)
+        if long_recording:
+            runtime.client.ensure_request_allowed(guard_key)
         # Limit concurrent decoded buffers before reading any large files.
         async with (
             runtime.client.audio_resource_budget.recording_slot()
@@ -1396,7 +1402,7 @@ def _handle_transcribe_audio(
             else nullcontext()
         ):
             if long_recording:
-                runtime.client.ensure_open()
+                runtime.client.ensure_request_allowed(guard_key)
             audio, filename = await _audio_from_call(hass, call)
             if long_recording:
                 result = {

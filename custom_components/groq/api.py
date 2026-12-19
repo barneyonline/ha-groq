@@ -338,6 +338,13 @@ async def _iter_limited_response_lines(
         yield bytes(pending)
 
 
+def transcription_guard_key(
+    service_id: str | None, protect_free_tier: bool
+) -> str | None:
+    """Use the same service cooldown for recording preparation and upload."""
+    return service_id if protect_free_tier else None
+
+
 def browser_search_error(
     model: str, *, structured: bool, response_format: object
 ) -> tuple[str, str] | None:
@@ -769,6 +776,11 @@ class GroqApiClient:
         if self._closed:
             raise GroqApiError("Groq config entry has been unloaded")
 
+    def ensure_request_allowed(self, guard_key: str | None) -> None:
+        """Reject retired clients and active local cooldowns before request work."""
+        self.ensure_open()
+        self._rate_limiter.raise_if_blocked(guard_key)
+
     @property
     def base_url(self) -> str:
         """Return the normalized API base URL."""
@@ -842,14 +854,14 @@ class GroqApiClient:
         self,
         model_id: str,
         *,
-        on_auth_failure: Callable[[], None] | None = None,
+        stop_admission: Callable[[], None] | None = None,
         catalogue_row: dict[str, Any] | None = None,
     ) -> GroqModel:
         """Return detailed metadata for one Groq model."""
         payload = await self._request_json(
             "GET",
             f"{MODELS_PATH}/{quote(model_id, safe='')}",
-            on_auth_failure=on_auth_failure,
+            stop_admission=stop_admission,
         )
         return model_from_api(payload, catalogue_row=catalogue_row)
 
@@ -888,7 +900,9 @@ class GroqApiClient:
                 raw = raw_models[index] if raw_models is not None else {}
                 try:
                     detail = await self.async_retrieve_model(
-                        model_id, on_auth_failure=pending.clear, catalogue_row=raw
+                        model_id,
+                        stop_admission=pending.clear,
+                        catalogue_row=raw,
                     )
                 except ConfigEntryAuthFailed:
                     # Keep list metadata for this row and any skipped rows.
@@ -1130,7 +1144,7 @@ class GroqApiClient:
             data=form,
             api_key=api_key,
             content_type=None,
-            guard_key=service_id if protect_free_tier else None,
+            guard_key=transcription_guard_key(service_id, protect_free_tier),
             repair_service_id=service_id,
             repair_subentry_id=config_subentry_id,
             repair_model=model,
@@ -1350,7 +1364,7 @@ class GroqApiClient:
         repair_service_id: str | None = None,
         repair_subentry_id: str | None = None,
         repair_model: str | None = None,
-        on_auth_failure: Callable[[], None] | None = None,
+        stop_admission: Callable[[], None] | None = None,
     ) -> dict[str, Any]:
         """Perform a JSON request and return a JSON object."""
         self.ensure_open()
@@ -1387,6 +1401,9 @@ class GroqApiClient:
                 try:
                     if response.status == 401:
                         raise self._authentication_failed()
+                    if response.status == 429 and stop_admission is not None:
+                        # Stop admission before reading the throttled response body.
+                        stop_admission()
                     body = await _read_limited_response(
                         response, MAX_JSON_RESPONSE_BYTES, "API"
                     )
@@ -1400,8 +1417,8 @@ class GroqApiClient:
                     )
                 except ConfigEntryAuthFailed:
                     # Stop sibling workers before response cleanup can yield.
-                    if on_auth_failure is not None:
-                        on_auth_failure()
+                    if stop_admission is not None:
+                        stop_admission()
                     raise
                 payload = await async_decode_json_body(
                     self._hass, self._decode_json, body
@@ -1655,8 +1672,7 @@ class GroqApiClient:
             return serialize(payload).encode("utf-8")
 
         body = await self._hass.async_add_executor_job(copy_context().run, encode)
-        self.ensure_open()
-        self._rate_limiter.raise_if_blocked(guard_key)
+        self.ensure_request_allowed(guard_key)
         if len(body) > MAX_IMAGE_REQUEST_BYTES and image_count(payload):
             message = "Groq image requests must fit in 20 MB including base64, prompts, and history. Use smaller images or start a new conversation."
             raise translated_error(message, "image_request_too_large")

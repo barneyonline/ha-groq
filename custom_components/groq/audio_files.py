@@ -23,6 +23,7 @@ MAX_FFMPEG_PROCESSES = 2
 MAX_FFMPEG_QUEUED = 32
 MAX_FFMPEG_OUTPUT_BYTES = 64 * 1024 * 1024
 MAX_FFMPEG_STDERR_BYTES = 64 * 1024
+FFMPEG_INPUT_CHUNK_BYTES = 64 * 1024
 FFMPEG_PIPE_CLEANUP_TIMEOUT_SECONDS = 0.5
 MAX_AUDIO_SPOOL_BYTES = 250 * 1024 * 1024
 
@@ -118,9 +119,11 @@ async def _feed_input(writer: asyncio.StreamWriter, content: bytes | None) -> No
     """Feed input concurrently with output reads, closing stdin on every path."""
     try:
         if content:
+            view = memoryview(content)
             with suppress(BrokenPipeError, ConnectionResetError):
-                writer.write(content)
-                await writer.drain()
+                for start in range(0, len(view), FFMPEG_INPUT_CHUNK_BYTES):
+                    writer.write(view[start : start + FFMPEG_INPUT_CHUNK_BYTES])
+                    await writer.drain()
     finally:
         writer.close()
 

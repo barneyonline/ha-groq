@@ -931,6 +931,49 @@ async def test_ffmpeg_overflow_cancels_pending_pipe_reader(monkeypatch):
     assert pending_errors._waiter is None
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_ffmpeg_input_respects_backpressure(cancel):
+    draining = asyncio.Event()
+    writable = asyncio.Event()
+
+    async def drain():
+        draining.set()
+        await writable.wait()
+
+    writer = Mock(drain=AsyncMock(side_effect=drain))
+    block = 64 * 1024
+    source = b"a" * block + b"b" * block + b"tail"
+    async with asyncio.timeout(3):
+        feed = asyncio.create_task(audio_files._feed_input(writer, source))
+        try:
+            await draining.wait()
+            writer.write.assert_called_once_with(source[:block])
+            assert not feed.done()
+            if cancel:
+                feed.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await feed
+            else:
+                writable.set()
+                await feed
+                assert [len(call.args[0]) for call in writer.write.call_args_list] == [
+                    block,
+                    block,
+                    4,
+                ]
+                assert (
+                    b"".join(call.args[0] for call in writer.write.call_args_list)
+                    == source
+                )
+                assert writer.drain.await_count == 3
+        finally:
+            if not feed.done():
+                feed.cancel()
+                await asyncio.gather(feed, return_exceptions=True)
+    writer.close.assert_called_once_with()
+
+
 @pytest.mark.parametrize("format, codec", [("ogg", "libopus"), ("mulaw", "pcm_mulaw")])
 def test_ffmpeg_formats_preserve_codec_contract(format, codec):
     from custom_components.groq.tts import _ffmpeg_output_args
@@ -1267,11 +1310,14 @@ async def test_dense_cache_entry_uses_executor_for_json_separators(hass, monkeyp
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [401, 403])
-async def test_model_refresh_stops_admission_on_auth_failure(status: int) -> None:
+@pytest.mark.parametrize("status", [401, 403, 429])
+async def test_model_refresh_stops_admission_on_auth_failure_or_throttle(
+    status: int,
+) -> None:
     rows: list[dict[str, Any]] = [{"id": str(index)} for index in range(40)]
     rows[0].update(context_window=100, max_completion_tokens=10)
     started: list[str] = []
+    responses: list[Response] = []
     ready = asyncio.Event()
     cleaning = asyncio.Event()
     sibling_finished = asyncio.Event()
@@ -1283,6 +1329,14 @@ async def test_model_refresh_stops_admission_on_auth_failure(status: int) -> Non
             else:
                 await cleaning.wait()
             return self
+
+        async def iter_chunked(self, size: int):
+            if self.status == 429:
+                # Siblings may finish while the throttled body is pending.
+                cleaning.set()
+                await sibling_finished.wait()
+            async for chunk in super().iter_chunked(size):
+                yield chunk
 
         async def __aexit__(self, *args: Any) -> None:
             if self.status == status:
@@ -1301,14 +1355,18 @@ async def test_model_refresh_stops_admission_on_auth_failure(status: int) -> Non
             if len(started) == api.MODEL_DETAIL_CONCURRENCY:
                 ready.set()
             if model_id == "1":
-                return Detail(status=status)
-            return Detail(
-                body=json.dumps({"id": model_id, "context_window": 200}).encode()
-            )
+                response = Detail(status=status, headers={"retry-after": "60"})
+            else:
+                response = Detail(
+                    body=json.dumps({"id": model_id, "context_window": 200}).encode()
+                )
+            responses.append(response)
+            return response
 
     client = GroqApiClient(Hass(), api_key="fixture", session=Catalog())
     models = await asyncio.wait_for(client.async_list_models(), 3)
     assert len(started) == api.MODEL_DETAIL_CONCURRENCY
+    assert all(response.closed for response in responses)
     assert [model.model_id for model in models] == [row["id"] for row in rows]
     assert models[0].context_window == 100
     assert models[1].context_window is None
