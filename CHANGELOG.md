@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### 🐛 Bug fixes
+
+- Stop requesting additional model details when Groq rate-limits a refresh.
+- Check for an active free-tier cooldown before queuing or reading a long recording.
+- Reduce memory use for large audio files by sending input to FFmpeg in 64 KiB chunks.
+
 ## v2.5.1 - 2026-12-13
 
 ### 🔧 Improvements

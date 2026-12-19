@@ -1,5 +1,6 @@
 """Exercise media actions through Home Assistant with synthetic media."""
 
+import asyncio
 import io
 import json
 import wave
@@ -13,7 +14,9 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.selector import MediaSelector
 from homeassistant.setup import async_setup_component
 
-from custom_components.groq.const import QWEN_VISION_MODEL
+from custom_components.groq import rate_limit
+from custom_components.groq.const import CONF_PROTECT_FREE_TIER, QWEN_VISION_MODEL
+from custom_components.groq.errors import GroqRateLimitExceeded
 
 from .test_foundation import DummyResponse
 from .test_lifecycle_contracts import LifecycleSession, account
@@ -71,7 +74,7 @@ class MediaSession(LifecycleSession):
 
 
 @pytest.fixture
-async def provider(hass):
+async def provider(hass, request):
     assert await async_setup_component(hass, "homeassistant", {})
     services = [
         {
@@ -86,6 +89,8 @@ async def provider(hass):
             ("speech", "speech_to_text", "whisper-large-v3-turbo"),
         )
     ]
+    if hasattr(request, "param"):
+        services[1]["data"].update(request.param)
     entry = account(hass, services=services)
     session = MediaSession()
     with patch(
@@ -200,6 +205,60 @@ async def test_structured_camera_action(hass, provider):
         "type": "image_url",
         "image_url": {"url": f"data:image/png;base64,{PNG}"},
     } in payload["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize(
+    "provider", [{}, {CONF_PROTECT_FREE_TIER: False}], indirect=True
+)
+async def test_long_recording_cooldown(hass, provider, tmp_path, monkeypatch):
+    """Check the configured guard before queueing, after waiting and at expiry."""
+    (entry,) = hass.config_entries.async_entries("groq")
+    runtime = entry.runtime_data
+    slots = runtime.client.audio_resource_budget.recording_slot
+    clock = SimpleNamespace(now=100)
+    monkeypatch.setattr(
+        rate_limit, "time", SimpleNamespace(monotonic=lambda: clock.now)
+    )
+    path = tmp_path / "meeting.wav"
+    await hass.async_add_executor_job(path.write_bytes, b"fixture")
+    hass.config.allowlist_external_dirs.add(str(tmp_path))
+
+    async def transcribe():
+        return await hass.services.async_call(
+            "groq",
+            "transcribe_audio",
+            {"service_id": "speech", "audio_file": str(path), "long_recording": True},
+            blocking=True,
+            return_response=True,
+        )
+
+    runtime.rate_limiter.update_from_headers("speech", {"retry-after": "60"})
+    if entry.subentries["speech"].data.get(CONF_PROTECT_FREE_TIER, True):
+        with (
+            patch("custom_components.groq.services.read_bounded_file") as read,
+            patch("asyncio.create_subprocess_exec") as spawn,
+        ):
+            async with asyncio.timeout(3):
+                async with slots():
+                    with pytest.raises(GroqRateLimitExceeded):
+                        await transcribe()
+                    clock.now += 60
+                    queued = asyncio.create_task(transcribe())
+                    while slots._jobs < 2 and not queued.done():
+                        await asyncio.sleep(0)
+                    runtime.rate_limiter.update_from_headers(
+                        "speech", {"retry-after": "60"}
+                    )
+                with pytest.raises(GroqRateLimitExceeded):
+                    await queued
+            read.assert_not_called()
+            spawn.assert_not_awaited()
+            assert not provider.uploads
+        clock.now += 60
+
+    with patch("custom_components.groq.long_recording._decode", return_value=bytes(32)):
+        assert (await transcribe())["text"] == "Direct upload"
+    assert len(provider.uploads) == 1
 
 
 async def test_long_recording_opt_in(hass, provider, tmp_path):

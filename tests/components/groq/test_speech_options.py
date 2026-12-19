@@ -64,6 +64,7 @@ async def test_long_recording_action(hass, monkeypatch, tmp_path):
             can_update_repairs=False,
             audio_resource_budget=AudioResourceBudget(),
             ensure_open=lambda: None,
+            ensure_request_allowed=lambda _: None,
         ),
         model_registry=GroqModelRegistry(),
         feature_registry=GroqFeatureRegistry([GroqFeature.SPEECH_TO_TEXT]),
