@@ -5,11 +5,13 @@ import json
 from contextlib import aclosing
 from threading import Event
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
 from homeassistant.components import conversation
 from homeassistant.components.ai_task import GenDataTask
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 from homeassistant.helpers.chat_session import async_get_chat_session
@@ -122,6 +124,130 @@ class RecordingExecutor:
         return await asyncio.to_thread(target, *args)
 
 
+@pytest.fixture
+def executor() -> RecordingExecutor:
+    return RecordingExecutor()
+
+
+@pytest.fixture
+def client(executor: RecordingExecutor) -> api.GroqApiClient:
+    return api.GroqApiClient(executor, api_key="fixture")
+
+
+_FIRST_URL = "https://example.org/a"
+_LAST_URL = "https://example.org/b"
+_DUPLICATE_URLS = [_FIRST_URL] * 5000 + [_LAST_URL]
+_SHORT_RESULTS = [_FIRST_URL] + ["x"] * 5000 + [_LAST_URL]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("top_level", "fields", "expected_jobs"),
+    [
+        pytest.param({"citations": _DUPLICATE_URLS}, {}, 1, id="top-level"),
+        pytest.param(
+            {},
+            {"executed_tools": [{"search_results": {"results": _SHORT_RESULTS}}]},
+            1,
+            id="search",
+        ),
+        pytest.param(
+            {},
+            {"executed_tools": [{"browser_results": _SHORT_RESULTS}]},
+            1,
+            id="browser",
+        ),
+        pytest.param(
+            {"citations": _DUPLICATE_URLS},
+            {"citations": [_FIRST_URL, _LAST_URL]},
+            0,
+            id="message-override",
+        ),
+        pytest.param(
+            {},
+            {"citations": [_FIRST_URL] + [" " * 4000] * 5 + [_LAST_URL]},
+            1,
+            id="long-urls",
+        ),
+        pytest.param(
+            {},
+            {
+                "executed_tools": [{}] * 5000
+                + [{"browser_results": [_FIRST_URL, _LAST_URL]}]
+            },
+            1,
+            id="many-tools",
+        ),
+    ],
+)
+async def test_citation_processing_preserves_late_sources(
+    client: api.GroqApiClient,
+    executor: RecordingExecutor,
+    top_level: dict[str, Any],
+    fields: dict[str, Any],
+    expected_jobs: int,
+) -> None:
+    payload = {**top_level, "choices": [{"message": {"content": "reply", **fields}}]}
+    result = await client._async_chat_result(payload, None)
+    assert len(executor.calls) == expected_jobs
+    assert [item["url"] for item in result.citations] == [_FIRST_URL, _LAST_URL]
+
+
+@pytest.mark.asyncio
+async def test_offloaded_annotations_reuse_parsed_arguments(
+    client: api.GroqApiClient, executor: RecordingExecutor
+) -> None:
+    message = {
+        "annotations": _DUPLICATE_URLS,
+        "tool_calls": [{"id": "call", "function": {"name": "Read", "arguments": "{}"}}],
+    }
+    parsed: dict[str, dict[str, Any]] = {"call": {}}
+    result = await client._async_chat_result(
+        {"choices": [{"message": message}]}, None, parsed_arguments=parsed
+    )
+    assert len(executor.calls) == 1
+    assert [item["url"] for item in result.citations] == [_FIRST_URL, _LAST_URL]
+    assert result.tool_calls[0]["function"]["parsed_arguments"] is parsed["call"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid", [1, "x" * 5000], ids=["number", "string"])
+async def test_malformed_executed_tools_are_ignored(
+    client: api.GroqApiClient, executor: RecordingExecutor, invalid: int | str
+) -> None:
+    payload = {
+        "choices": [{"message": {"content": "reply", "executed_tools": invalid}}]
+    }
+    result = await client._async_chat_result(payload, None)
+    assert result.citations == []
+    assert not executor.calls
+
+
+@pytest.fixture
+async def hass_executor(
+    hass: HomeAssistant, executor: RecordingExecutor, monkeypatch: pytest.MonkeyPatch
+) -> RecordingExecutor:
+    monkeypatch.setattr(hass, "async_add_executor_job", executor.async_add_executor_job)
+    return executor
+
+
+@pytest.mark.asyncio
+async def test_stream_offloads_nested_citations(
+    hass: HomeAssistant, hass_executor: RecordingExecutor
+) -> None:
+    url = "https://example.org/source"
+    delta = {"executed_tools": [{"browser_results": ["x"] * 5000 + [url]}]}
+    event = json.dumps({"choices": [{"delta": delta, "finish_reason": "stop"}]})
+    response = BufferedResponse(body=f"data: {event}\n\ndata: [DONE]\n\n".encode())
+    client = api.GroqApiClient(hass, api_key="fixture", session=Session(response))
+    request = api.TextGenerationRequest(prompt="test", model="test")
+    async with aclosing(client.async_stream_chat(request)) as stream:
+        (result,) = [chunk async for chunk in stream]
+    assert result.citations == [{"url": url, "title": ""}]
+    assert len(hass_executor.calls) == 1
+    assert response.closed
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("outcome", ["valid", "malformed", "wrong_shape"])
 async def test_structured_api_offloads_large_inner_json(hass, monkeypatch, outcome):
@@ -168,7 +294,13 @@ async def test_structured_api_offloads_large_inner_json(hass, monkeypatch, outco
 @pytest.mark.asyncio
 @pytest.mark.parametrize("use_tools", [False, True])
 @pytest.mark.parametrize("valid", [True, False])
-async def test_ai_task_offloads_large_fenced_json(hass, monkeypatch, use_tools, valid):
+async def test_ai_task_offloads_large_fenced_json(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_executor: RecordingExecutor,
+    use_tools: bool,
+    valid: bool,
+) -> None:
     schema = {"type": "string"}
     content = '```json\n"' + "x" * 65536
     content += ('"' if valid else "") + "\n```"
@@ -191,8 +323,6 @@ async def test_ai_task_offloads_large_fenced_json(hass, monkeypatch, use_tools, 
     entity.platform = SimpleNamespace(domain="groq")
     entity.entity_id = "ai_task.fixture"
     monkeypatch.setattr(entity, "async_write_ha_state", Mock())
-    executor = RecordingExecutor()
-    monkeypatch.setattr(hass, "async_add_executor_job", executor.async_add_executor_job)
     task = GenDataTask(
         name="fixture",
         instructions="Return text",
@@ -208,7 +338,7 @@ async def test_ai_task_offloads_large_fenced_json(hass, monkeypatch, use_tools, 
             with pytest.raises(HomeAssistantError, match="requested structure"):
                 await entity.internal_async_generate_data(chat_session, task)
 
-    assert (ai_task._decode_json_text, (content,)) in executor.calls
+    assert (ai_task._decode_json_text, (content,)) in hass_executor.calls
     assert len(session.requests) == final_round
     assert all(response.closed for response in session.responses)
     if use_tools:
