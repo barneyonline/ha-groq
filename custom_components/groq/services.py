@@ -36,7 +36,6 @@ from .api import (
     StructuredGenerationRequest,
     TextGenerationRequest,
     VisionRequest,
-    transcription_guard_key,
 )
 from .attachments import read_bounded_file
 from .compound_tools import compound_builtin_tools_request_value
@@ -68,7 +67,12 @@ from .const import (
 from .errors import translated_service_error
 from .feature_registry import GroqFeature
 from .json_utils import JSON_EXECUTOR_THRESHOLD, estimated_json_size_exceeds
-from .long_recording import MAX_RECORDING_BYTES, async_transcribe_recording
+from .long_recording import (
+    MAX_RECORDING_BYTES,
+    TranscriptionOptions,
+    async_transcribe_recording,
+    ensure_recording_allowed,
+)
 from .model_registry import DEFAULT_VISION_MODEL, GroqCapability, GroqModelRegistry
 from .prompt_cache import GroqPromptCache
 from .repairs import (
@@ -1378,7 +1382,7 @@ def _handle_transcribe_audio(
         )
         service_id = service_data.get(UNIQUE_ID)
         protect_free_tier = _service_protect_free_tier(service_data)
-        kwargs: dict[str, Any] = dict(
+        options = TranscriptionOptions(
             model=model,
             language=language,
             # Translation prompts must be in English, unlike the saved prompt,
@@ -1392,9 +1396,8 @@ def _handle_transcribe_audio(
             config_subentry_id=service_data.get(CONF_SUBENTRY_ID),
             protect_free_tier=protect_free_tier,
         )
-        guard_key = transcription_guard_key(service_id, protect_free_tier)
         if long_recording:
-            runtime.client.ensure_request_allowed(guard_key)
+            ensure_recording_allowed(runtime.client, options)
         # Limit concurrent decoded buffers before reading any large files.
         async with (
             runtime.client.audio_resource_budget.recording_slot()
@@ -1402,7 +1405,7 @@ def _handle_transcribe_audio(
             else nullcontext()
         ):
             if long_recording:
-                runtime.client.ensure_request_allowed(guard_key)
+                ensure_recording_allowed(runtime.client, options)
             audio, filename = await _audio_from_call(hass, call)
             if long_recording:
                 result = {
@@ -1410,14 +1413,14 @@ def _handle_transcribe_audio(
                         hass,
                         audio,
                         runtime.client,
-                        kwargs,
+                        options,
                     )
                 }
             elif translate or response_format == "verbose_json":
                 result = await runtime.client.async_transcribe_audio_result(
                     audio=audio,
                     filename=filename,
-                    **kwargs,
+                    **options,
                     response_format=response_format,
                     timestamp_granularities=granularities,
                     translate=translate,
@@ -1425,7 +1428,7 @@ def _handle_transcribe_audio(
             else:
                 result = {
                     "text": await runtime.client.async_transcribe_audio(
-                        audio=audio, filename=filename, **kwargs
+                        audio=audio, filename=filename, **options
                     )
                 }
         return {"model": model, "language": language, "filename": filename, **result}

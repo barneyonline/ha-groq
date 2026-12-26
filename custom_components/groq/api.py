@@ -29,7 +29,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from .async_utils import RequestFlight, async_await_owned
 from .attachments import MAX_IMAGE_REQUEST_BYTES, image_count
 from .audio_files import AudioResourceBudget
-from .citations import extract_citations
+from .citations import citation_metadata, extract_citations, large_citation_metadata
 from .compound_tools import (
     compound_builtin_tools_payload_value,
     compound_builtin_tools_require_latest,
@@ -1301,16 +1301,21 @@ class GroqApiClient:
         *,
         parsed_arguments: Mapping[str, dict[str, Any]] | None = None,
     ) -> ChatCompletionResult:
-        """Prepare large tool traces off-loop and publish usage on the loop."""
-        message = _extract_chat_message(payload)
-        if (
-            parsed_arguments is None
-            and message
-            and large_tool_arguments(message.get("tool_calls"))
+        """Normalize large tool traces and citations off-loop before recording usage."""
+        message = _extract_chat_message(payload) or {}
+        sources = citation_metadata(payload, message)
+        normalize = partial(
+            self._chat_result,
+            payload,
+            sources=sources,
+            parsed_arguments=parsed_arguments,
+        )
+        if large_citation_metadata(sources) or (
+            parsed_arguments is None and large_tool_arguments(message.get("tool_calls"))
         ):
-            result = await self._hass.async_add_executor_job(self._chat_result, payload)
+            result = await self._hass.async_add_executor_job(normalize)
         else:
-            result = self._chat_result(payload, parsed_arguments=parsed_arguments)
+            result = normalize()
         self.usage.record(service_id, result.usage)
         return result
 
@@ -1318,22 +1323,12 @@ class GroqApiClient:
     def _chat_result(
         payload: dict[str, Any],
         *,
+        sources: dict[str, Any],
         parsed_arguments: Mapping[str, dict[str, Any]] | None = None,
     ) -> ChatCompletionResult:
         """Normalize a chat completion response."""
         usage = payload.get("usage")
         usage = usage if isinstance(usage, dict) else {}
-        choices = payload.get("choices")
-        message = (
-            choices[0].get("message", {})
-            if isinstance(choices, list) and choices and isinstance(choices[0], dict)
-            else {}
-        )
-        citations = (
-            extract_citations({**payload, **message})
-            if isinstance(message, dict)
-            else []
-        )
         tool_calls = extract_tool_calls(payload, parsed_arguments=parsed_arguments)
         return ChatCompletionResult(
             text=extract_chat_text(payload),
@@ -1341,7 +1336,7 @@ class GroqApiClient:
             usage=usage,
             raw=payload,
             reasoning=extract_chat_reasoning(payload),
-            citations=citations,
+            citations=extract_citations(sources),
             tool_calls=tool_calls,
             executed_tools=extract_executed_tools(payload),
             usage_breakdown=(

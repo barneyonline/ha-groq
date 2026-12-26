@@ -2028,13 +2028,19 @@ async def test_history_counts_only_messages_with_valid_content():
     ]
 
 
+def _normalize_tool_call(call: dict[str, object]) -> api.ChatCompletionResult:
+    """Normalize a single tool call with no citation metadata."""
+    return GroqApiClient._chat_result(
+        {"choices": [{"message": {"tool_calls": [call]}}]}, sources={}
+    )
+
+
 def test_normalized_tool_arguments_reject_json_encoded_strings():
-    client = GroqApiClient(Hass(), api_key="fake")
     call = {
         "id": "call",
         "function": {"name": "Read", "arguments": json.dumps("{}")},
     }
-    result = client._chat_result({"choices": [{"message": {"tool_calls": [call]}}]})
+    result = _normalize_tool_call(call)
     with pytest.raises(HomeAssistantError, match="invalid tool arguments"):
         _result_tool_calls(result)
 
@@ -2046,12 +2052,11 @@ def test_tool_execution_cannot_mutate_native_trace_arguments(monkeypatch, wire_f
     def unexpected_copy(_value):
         pytest.fail("Wire JSON should be decoded instead of deep-copied")
 
-    client = GroqApiClient(Hass(), api_key="fake")
     original = {"area": "Kitchen", "options": {"targets": ["light.kitchen"]}}
     encoded = json.dumps(original)
     arguments = encoded if wire_format else deepcopy(original)
     call = {"id": "call", "function": {"name": "Read", "arguments": arguments}}
-    result = client._chat_result({"choices": [{"message": {"tool_calls": [call]}}]})
+    result = _normalize_tool_call(call)
     trace = _assistant_native(result)
     if wire_format:
         monkeypatch.setattr(chat, "copy_json_object", unexpected_copy)
@@ -2070,12 +2075,11 @@ def test_tool_execution_cannot_mutate_native_trace_arguments(monkeypatch, wire_f
 
 @pytest.mark.parametrize("wire_format", [True, False])
 def test_deeply_nested_tool_arguments_keep_execution_and_trace_isolated(wire_format):
-    client = GroqApiClient(Hass(), api_key="fake")
     depth = 510
     encoded = '{"options":' + "[" * depth + '{"area":"Kitchen"}' + "]" * depth + "}"
     arguments = encoded if wire_format else json.loads(encoded)
     call = {"id": "call", "function": {"name": "Read", "arguments": arguments}}
-    result = client._chat_result({"choices": [{"message": {"tool_calls": [call]}}]})
+    result = _normalize_tool_call(call)
     (tool_input,) = _result_tool_calls(result)
     function = _assistant_native(result)["tool_calls"][0]["function"]
     source = function["parsed_arguments"] if wire_format else function["arguments"]

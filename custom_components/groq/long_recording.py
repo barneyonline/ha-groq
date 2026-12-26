@@ -5,12 +5,12 @@ from __future__ import annotations
 import asyncio
 import io
 import wave
-from typing import Any
+from typing import NotRequired, TypedDict
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from .api import GroqApiClient
+from .api import GroqApiClient, transcription_guard_key
 from .audio_files import async_communicate_audio, async_stop_audio_process
 from .errors import translated_error, translated_service_error
 
@@ -102,13 +102,36 @@ def _merge(previous: str, current: str) -> str:
     return f"{previous} {current}".strip()
 
 
+class TranscriptionOptions(TypedDict):
+    """Upload arguments shared by direct and chunked transcriptions."""
+
+    model: str
+    service_id: str | None
+    protect_free_tier: bool
+    language: NotRequired[str | None]
+    prompt: NotRequired[str | None]
+    config_subentry_id: NotRequired[str | None]
+
+
+def ensure_recording_allowed(
+    client: GroqApiClient, options: TranscriptionOptions
+) -> None:
+    """Apply the upload's service policy before each recording preparation step."""
+    client.ensure_request_allowed(
+        transcription_guard_key(options["service_id"], options["protect_free_tier"])
+    )
+
+
 async def async_transcribe_recording(
-    hass: HomeAssistant, audio: bytes, client: GroqApiClient, options: dict[str, Any]
+    hass: HomeAssistant,
+    audio: bytes,
+    client: GroqApiClient,
+    options: TranscriptionOptions,
 ) -> str:
     """Send overlapping chunks sequentially using the service's normal API guard."""
     budget = client.audio_resource_budget
     async with budget.ffmpeg_slot():
-        client.ensure_open()
+        ensure_recording_allowed(client, options)
         # cache:pipe may spool the complete source while seeking in M4A.
         budget.reserve(len(audio))
         try:
@@ -118,6 +141,8 @@ async def async_transcribe_recording(
     text = ""
     start = 0
     while True:
+        # Decoding or the previous upload may have outlasted another request.
+        ensure_recording_allowed(client, options)
         chunk = await hass.async_add_executor_job(_wav_chunk, pcm, start)
         result = await client.async_transcribe_audio(
             audio=chunk, filename="recording.wav", **options

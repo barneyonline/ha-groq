@@ -5,18 +5,25 @@ import io
 import json
 import wave
 from base64 import b64decode
+from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import AsyncExitStack, asynccontextmanager
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.components import camera
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.selector import MediaSelector
 from homeassistant.setup import async_setup_component
 
 from custom_components.groq import rate_limit
+from custom_components.groq.audio_files import _AudioSlots
 from custom_components.groq.const import CONF_PROTECT_FREE_TIER, QWEN_VISION_MODEL
 from custom_components.groq.errors import GroqRateLimitExceeded
+from custom_components.groq.types import GroqConfigEntry
 
 from .test_foundation import DummyResponse
 from .test_lifecycle_contracts import LifecycleSession, account
@@ -207,23 +214,19 @@ async def test_structured_camera_action(hass, provider):
     } in payload["messages"][-1]["content"]
 
 
-@pytest.mark.parametrize(
-    "provider", [{}, {CONF_PROTECT_FREE_TIER: False}], indirect=True
-)
-async def test_long_recording_cooldown(hass, provider, tmp_path, monkeypatch):
-    """Check the configured guard before queueing, after waiting and at expiry."""
-    (entry,) = hass.config_entries.async_entries("groq")
-    runtime = entry.runtime_data
-    slots = runtime.client.audio_resource_budget.recording_slot
-    clock = SimpleNamespace(now=100)
-    monkeypatch.setattr(
-        rate_limit, "time", SimpleNamespace(monotonic=lambda: clock.now)
-    )
+type TranscribeRecording = Callable[[], Coroutine[Any, Any, dict[str, Any]]]
+
+
+@pytest.fixture
+async def transcribe_recording(
+    hass: HomeAssistant, tmp_path: Path
+) -> TranscribeRecording:
+    """Submit a local fixture through the long recording service."""
     path = tmp_path / "meeting.wav"
     await hass.async_add_executor_job(path.write_bytes, b"fixture")
     hass.config.allowlist_external_dirs.add(str(tmp_path))
 
-    async def transcribe():
+    async def transcribe() -> dict[str, Any]:
         return await hass.services.async_call(
             "groq",
             "transcribe_audio",
@@ -232,33 +235,150 @@ async def test_long_recording_cooldown(hass, provider, tmp_path, monkeypatch):
             return_response=True,
         )
 
-    runtime.rate_limiter.update_from_headers("speech", {"retry-after": "60"})
-    if entry.subentries["speech"].data.get(CONF_PROTECT_FREE_TIER, True):
+    return transcribe
+
+
+_COOLDOWN_SECONDS = 60
+
+
+def _start_speech_cooldown(limiter: rate_limit.GroqRateLimiter) -> None:
+    limiter.update_from_headers("speech", {"retry-after": str(_COOLDOWN_SECONDS)})
+
+
+@asynccontextmanager
+async def _occupy_all_slots(slots: _AudioSlots) -> AsyncIterator[None]:
+    """Hold every worker until the test releases the waiting recording."""
+    async with AsyncExitStack() as stack:
+        for _ in range(slots.capacity):
+            await stack.enter_async_context(slots())
+        yield
+
+
+async def _queue_until_cooldown(
+    transcribe: TranscribeRecording,
+    slots: _AudioSlots,
+    limiter: rate_limit.GroqRateLimiter,
+) -> asyncio.Task[dict[str, Any]]:
+    """Activate the cooldown only after the request joins a full queue."""
+    queued = asyncio.create_task(transcribe())
+    while slots._jobs <= slots.capacity and not queued.done():
+        await asyncio.sleep(0)
+    _start_speech_cooldown(limiter)
+    return queued
+
+
+@pytest.fixture
+async def recording_entry(
+    hass: HomeAssistant, provider: MediaSession
+) -> GroqConfigEntry:
+    """Get the account after the fake media provider has set it up."""
+    (entry,) = hass.config_entries.async_entries("groq")
+    return entry
+
+
+@pytest.mark.parametrize(
+    "provider", [{}, {CONF_PROTECT_FREE_TIER: False}], indirect=True
+)
+async def test_long_recording_cooldown(
+    recording_entry: GroqConfigEntry,
+    provider: MediaSession,
+    transcribe_recording: TranscribeRecording,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Check the configured guard before queueing, after waiting and at expiry."""
+    runtime = recording_entry.runtime_data
+    slots = runtime.client.audio_resource_budget.recording_slot
+    clock = SimpleNamespace(now=100)
+    monkeypatch.setattr(
+        rate_limit, "time", SimpleNamespace(monotonic=lambda: clock.now)
+    )
+    _start_speech_cooldown(runtime.rate_limiter)
+    if recording_entry.subentries["speech"].data.get(CONF_PROTECT_FREE_TIER, True):
         with (
             patch("custom_components.groq.services.read_bounded_file") as read,
             patch("asyncio.create_subprocess_exec") as spawn,
         ):
             async with asyncio.timeout(3):
-                async with slots():
+                async with _occupy_all_slots(slots):
                     with pytest.raises(GroqRateLimitExceeded):
-                        await transcribe()
-                    clock.now += 60
-                    queued = asyncio.create_task(transcribe())
-                    while slots._jobs < 2 and not queued.done():
-                        await asyncio.sleep(0)
-                    runtime.rate_limiter.update_from_headers(
-                        "speech", {"retry-after": "60"}
+                        await transcribe_recording()
+                    clock.now += _COOLDOWN_SECONDS
+                    queued = await _queue_until_cooldown(
+                        transcribe_recording, slots, runtime.rate_limiter
                     )
                 with pytest.raises(GroqRateLimitExceeded):
                     await queued
             read.assert_not_called()
             spawn.assert_not_awaited()
             assert not provider.uploads
-        clock.now += 60
+        clock.now += _COOLDOWN_SECONDS
 
     with patch("custom_components.groq.long_recording._decode", return_value=bytes(32)):
-        assert (await transcribe())["text"] == "Direct upload"
+        assert (await transcribe_recording())["text"] == "Direct upload"
     assert len(provider.uploads) == 1
+
+
+async def test_recording_cooldown_while_waiting_for_ffmpeg(
+    recording_entry: GroqConfigEntry,
+    provider: MediaSession,
+    transcribe_recording: TranscribeRecording,
+) -> None:
+    runtime = recording_entry.runtime_data
+    slots = runtime.client.audio_resource_budget.ffmpeg_slot
+    with (
+        patch("custom_components.groq.long_recording._decode") as decode,
+        patch("custom_components.groq.long_recording._wav_chunk") as wav,
+    ):
+        async with asyncio.timeout(3):
+            async with _occupy_all_slots(slots):
+                task = await _queue_until_cooldown(
+                    transcribe_recording, slots, runtime.rate_limiter
+                )
+            with pytest.raises(GroqRateLimitExceeded):
+                await task
+        decode.assert_not_awaited()
+        wav.assert_not_called()
+    assert not provider.uploads
+    assert slots._jobs == 0
+
+
+async def test_recording_cooldown_before_next_chunk(
+    hass: HomeAssistant,
+    recording_entry: GroqConfigEntry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from custom_components.groq import long_recording
+
+    runtime = recording_entry.runtime_data
+    client = runtime.client
+
+    async def upload(**kwargs: Any) -> str:
+        _start_speech_cooldown(runtime.rate_limiter)
+        return "first"
+
+    sample_bytes = 2
+    chunk_bytes = long_recording._OVERLAP_BYTES + sample_bytes
+    monkeypatch.setattr(long_recording, "_CHUNK_BYTES", chunk_bytes)
+    with (
+        patch.object(
+            long_recording, "_decode", return_value=bytes(chunk_bytes + sample_bytes)
+        ),
+        patch.object(long_recording, "_wav_chunk", return_value=b"wav") as wav,
+        patch.object(client, "async_transcribe_audio", side_effect=upload) as send,
+        pytest.raises(GroqRateLimitExceeded),
+    ):
+        await long_recording.async_transcribe_recording(
+            hass,
+            b"fixture",
+            client,
+            {
+                "service_id": "speech",
+                "protect_free_tier": True,
+                "model": "whisper-large-v3",
+            },
+        )
+    wav.assert_called_once()
+    send.assert_awaited_once()
 
 
 async def test_long_recording_opt_in(hass, provider, tmp_path):
