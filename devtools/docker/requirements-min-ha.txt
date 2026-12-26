@@ -1,6 +1,8 @@
 # Exact helper/Core pair for the advertised minimum. Install with dependencies.
 homeassistant==2026.12.0
 pytest-homeassistant==2026.12.0
+# Match Core's Bluetooth manifest for the pytest recover_adapter fixture.
+habluetooth==7.2.1
 pytest-cov==7.1.0
 jsonschema==4.26.0
 mypy==2.3.1
