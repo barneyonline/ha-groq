@@ -2,14 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## v2.5.2 - 2026-12-26
 
 ### 🐛 Bug fixes
 
-- Stop requesting additional model details when Groq rate-limits a refresh.
-- Check for an active free-tier cooldown before queuing, reading or decoding a long recording and before preparing each WAV chunk.
-- Process large citation lists off the Home Assistant event loop, including streamed replies.
-- Reduce memory use for large audio files by sending input to FFmpeg in 64 KiB chunks.
+- Stop requesting additional model details when Groq rate-limits a refresh. (#111)
+- Check for an active free-tier cooldown before queuing, reading or decoding a long recording and before preparing each WAV chunk. (#111, #112)
+- Process large citation lists off the Home Assistant event loop, including streamed replies. (#112)
+- Reduce memory use for large audio files by sending input to FFmpeg in 64 KiB chunks. (#111)
+
+### 🔄 Other changes
+
+- Bump the integration manifest version to `2.5.2`.
 
 ## v2.5.1 - 2026-12-13
 
