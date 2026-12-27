@@ -30,6 +30,8 @@ Before opening a bug issue, capture diagnostics in Home Assistant:
 3. For service-specific problems, include the affected service name, platform, model, voice, and entity ID where applicable.
 4. Review the redacted file, then attach it to the GitHub issue body or a follow-up comment.
 
+For reproducible failures, enable debug logging from the Groq integration menu, reproduce the issue, then disable logging and review the downloaded log. Remove prompts, transcripts, private media URLs and credentials before sharing.
+
 Include the integration version, Home Assistant version, installation method, selected Groq model or voice, affected action or entity ID, and whether the issue started after an update. Do not include Groq API keys or unredacted request payloads containing private data.
 
 ## Development Workflow
@@ -55,17 +57,24 @@ This runs the official Home Assistant container, mounts `.ha-config/` to `/confi
 6. Commit with clear messages and push your branch.
 7. Open a pull request using the template. Fill in every section and link any related issues.
 
-Use the pinned Docker environment for linting, formatting, coverage, and tests:
+### Local validation
+
+Use the pinned Docker environment. Run focused tests during development with
+`scripts/test python -m pytest tests/components/groq -q` or select a single file.
+Before pushing, run the following once on the final changes:
 
 ```bash
-scripts/test ruff check custom_components/groq tests/components/groq tests/scripts scripts
-scripts/test black custom_components/groq tests/components/groq tests/scripts
+scripts/test pre-commit run --all-files
+scripts/strict-typing
+scripts/test python scripts/check_ha_typing.py
 scripts/test python scripts/validate_quality_scale.py
 scripts/test python scripts/importtime_profile.py --strict-integration-warnings
-scripts/strict-typing
-scripts/test python -m pytest tests/components/groq -q
-scripts/test python -m pytest -q
+scripts/test python -m pytest --cov=custom_components.groq --cov-report=term-missing --cov-report=xml --cov-fail-under=100 --junitxml=junit.xml -o junit_family=legacy
+git diff --check
 ```
+
+For changed integration modules, report from that run without repeating pytest.
+For example, use `scripts/test python -m coverage report -m --include=custom_components/groq/api.py,custom_components/groq/tts.py --fail-under=100`.
 
 The primary harness uses Home Assistant 2026.12.0. Verify the advertised minimum
 separately with `scripts/test --minimum python -m pytest tests/components/groq -q`.
@@ -188,16 +197,7 @@ Home Assistant integrations must follow the [core development guidelines](https:
 - Keep action errors and repairs actionable for users, with translated exception keys where Home Assistant supports them.
 - Keep YAML and documentation formatting consistent with the [Home Assistant style guide](https://developers.home-assistant.io/docs/documenting/yaml-style-guide/).
 
-This repository relies on the following checks. Please run the relevant subset locally before pushing:
-
-```bash
-scripts/test ruff check custom_components/groq tests/components/groq tests/scripts scripts
-scripts/test black custom_components/groq tests/components/groq tests/scripts
-scripts/test python -m pytest tests/components/groq -q
-scripts/test python scripts/validate_quality_scale.py
-scripts/test python scripts/importtime_profile.py --strict-integration-warnings
-scripts/strict-typing
-```
+Before pushing, run [local validation](#local-validation).
 
 Hassfest validation runs automatically in CI via [`home-assistant/actions/hassfest`](https://github.com/home-assistant/actions/tree/master/hassfest). If you need to run it locally, clone the Home Assistant Core repository and execute `python -m script.hassfest` from your integration checkout.
 
@@ -211,7 +211,9 @@ The `ha-runtime` service is for manual verification only. Keep automated checks 
 - The speech-only locales listed in `tests/components/groq/test_manifest.py` mirror every English key in `config_subentries.speech_to_text`, `entity.stt`, `services.transcribe_audio` and its two selectors. Home Assistant supplies English elsewhere. Remove a locale from that list when its full translation is ready.
 - Keep JSON valid UTF-8. ASCII is preferred unless the language requires accented characters.
 
-## Documentation
+## Documentation and changelog
+
+- Update `CHANGELOG.md` only when bumping the manifest version. Summarise user-facing changes in each PR.
 
 - Update `README.md` when behavior, options, supported models, actions, diagnostics, repairs, or installation requirements change.
 - For codebase orientation, see [docs/architecture.md](docs/architecture.md).
@@ -225,7 +227,7 @@ The `ha-runtime` service is for manual verification only. Keep automated checks 
 - Mock Groq network calls, camera captures and subprocesses. For integration behavior, exercise real HA config entries, flow managers, registries, service dispatch and ChatLog instead of mocking those boundaries.
 - Run the additional real playback and encoder checks explicitly with `scripts/test env GROQ_TEST_CODECS=1 python -m pytest tests/components/groq/test_media_contracts.py -q`.
 - Keep pytest fast and deterministic. Do not require a real Groq API key for automated tests.
-- For touched Python modules, run focused tests first, then the full suite when practical.
+- For touched Python modules, run focused tests first, then run local validation before pushing. Unload entries and await or cancel owned tasks during teardown.
 
 ## Pull Request Expectations
 
@@ -238,7 +240,7 @@ The `ha-runtime` service is for manual verification only. Keep automated checks 
 
 ## Release Process
 
-Maintainers cut releases by updating the manifest version, release notes, and tagging the release. Contributors generally do not publish releases directly, but you can help by keeping user-facing changes clear in pull requests and documentation.
+Publish beta tags as GitHub pre-releases so stable HACS installations stay on stable versions. Maintainers cut releases by updating the manifest version, release notes, and tagging the release. Contributors generally do not publish releases directly, but you can help by keeping user-facing changes clear in pull requests and documentation.
 
 ## Getting Help
 
