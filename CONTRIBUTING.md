@@ -61,20 +61,15 @@ This runs the official Home Assistant container, mounts `.ha-config/` to `/confi
 
 Use the pinned Docker environment. Run focused tests during development with
 `scripts/test python -m pytest tests/components/groq -q` or select a single file.
-Before pushing, run the following once on the final changes:
+Before pushing, run `scripts/validate`. It runs all pre-commit hooks, strict
+typing and HA interface checks, quality validation, import diagnostics, pytest
+with XML and JUnit reports, and whitespace checks. Both overall and changed
+module coverage must reach 100% from the same run.
 
-```bash
-scripts/test pre-commit run --all-files
-scripts/strict-typing
-scripts/test python scripts/check_ha_typing.py
-scripts/test python scripts/validate_quality_scale.py
-scripts/test python scripts/importtime_profile.py --strict-integration-warnings
-scripts/test python -m pytest --cov=custom_components.groq --cov-report=term-missing --cov-report=xml --cov-fail-under=100 --junitxml=junit.xml -o junit_family=legacy
-git diff --check
-```
-
-For changed integration modules, report from that run without repeating pytest.
-For example, use `scripts/test python -m coverage report -m --include=custom_components/groq/api.py,custom_components/groq/tts.py --fail-under=100`.
+By default it finds changed modules relative to the merge base with
+`origin/main`, including local edits and untracked files. Fetch the base first.
+Set `VALIDATION_BASE` for another base or supply all affected modules explicitly,
+for example `scripts/validate custom_components/groq/api.py custom_components/groq/tts.py`.
 
 The primary harness uses Home Assistant 2026.12.0. Verify the advertised minimum
 separately with `scripts/test --minimum python -m pytest tests/components/groq -q`.
