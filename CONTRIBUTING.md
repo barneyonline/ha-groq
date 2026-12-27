@@ -64,7 +64,9 @@ Use the pinned Docker environment. Run focused tests during development with
 Before pushing, run `scripts/validate`. It runs all pre-commit hooks, strict
 typing and HA interface checks, quality validation, import diagnostics, pytest
 with XML and JUnit reports, and whitespace checks. Both overall and changed
-module coverage must reach 100% from the same run.
+module coverage must reach 100% for statements and branches from the same run.
+Cover both outcomes of guards, cancellation and error handling. Use the missing
+branch destinations in the terminal report to guide focused regression tests.
 
 By default it finds changed modules relative to the merge base with
 `origin/main`, including local edits and untracked files. Fetch the base first.

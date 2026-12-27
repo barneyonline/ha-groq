@@ -21,7 +21,7 @@ for setup, dependency ownership, warning policy and optional codec checks.
 
 Run focused tests during development. Before every push, run the full local
 validation sequence in [Local validation](CONTRIBUTING.md#local-validation).
-Fix failures and verify the final changes. Require 100% coverage overall
+Fix failures and verify the final changes. Require 100% statement and branch coverage overall
 and for every changed integration module using the same coverage data.
 
 ## Home Assistant patterns and tests

@@ -411,8 +411,10 @@ def _chat_log_history(
     turns: list[dict[str, Any]] = []
     for item, role in reversed(selected):
         if role == "tool_result":
-            if result := _tool_result_message(item):
-                turns.append(result)
+            # Selection validated the identity without reading discarded payloads.
+            result = _tool_result_message(item)
+            assert result is not None
+            turns.append(result)
             continue
         message: dict[str, Any] = {"role": role, "content": _content_text(item) or ""}
         if role == "user" and (attachments := _content_attachments(item)):

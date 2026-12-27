@@ -927,3 +927,41 @@ async def test_aggregate_tool_argument_budget_rejects_before_dispatch(hass, plat
         await turn()
     assert all(item.role != "tool_result" for item in log.content)
     assert len(session.responses) == 1 and session.responses[0].closed
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+@pytest.mark.asyncio
+async def test_turn_budget_bounds_persistent_pending_results(
+    hass, platform, monkeypatch
+):
+    """A stale pending flag on the log cannot extend a turn indefinitely."""
+
+    async def unexpected_tool(tool_input):
+        pytest.fail("Unexpected tool")
+
+    session = ToolSession(0, final_round=1)
+    turn, log = tool_turn(hass, platform, session, unexpected_tool)
+    monkeypatch.setattr(
+        type(log), "unresponded_tool_results", property(lambda self: True)
+    )
+    await turn()
+    assert len(session.requests) == MAX_TOOL_ITERATIONS
+
+
+@pytest.mark.asyncio
+async def test_empty_stream_adds_no_assistant_message(hass):
+    from custom_components.groq.api import ChatCompletionResult
+
+    async def empty_stream(_request):
+        yield ChatCompletionResult("", None, {}, {})
+
+    log = conversation.ChatLog(hass, "empty")
+    entity = SimpleNamespace(_client=SimpleNamespace(async_stream_chat=empty_stream))
+    text = await GroqConversationEntity._async_stream_message(
+        entity,
+        SimpleNamespace(agent_id="groq"),
+        log,
+        TextGenerationRequest(prompt="fixture", model="model"),
+    )
+    assert text == ""
+    assert len(log.content) == 1
