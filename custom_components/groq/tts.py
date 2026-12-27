@@ -186,8 +186,8 @@ def _split_tts_text(text: str, max_chars: int) -> Iterator[str]:
             if current:
                 yield current
             current = segment_chunk
-    if current:
-        yield current
+    # Stripping guarantees the final segment contains at least one word.
+    yield current
 
 
 def _tts_input_chunks(

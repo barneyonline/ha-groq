@@ -222,15 +222,24 @@ async def async_audio_chunk_paths(
     creation = asyncio.ensure_future(
         hass.async_add_executor_job(tempfile.mkdtemp, "", "groq-audio-")
     )
-    directory: str | None = None
+
+    async def cleanup(directory: str, reserved: int) -> None:
+        await async_await_owned(
+            asyncio.create_task(
+                _async_remove_audio_directory(hass, directory, budget, reserved)
+            )
+        )
+
+    try:
+        directory = await asyncio.shield(creation)
+    except asyncio.CancelledError:
+        # Creation may finish after cancellation. Remove the empty directory
+        # before propagating cancellation to the caller.
+        await cleanup(await async_finish(creation), 0)
+        raise
+
     reserved = 0
     try:
-        try:
-            directory = await asyncio.shield(creation)
-        except asyncio.CancelledError:
-            directory = await async_finish(creation)
-            raise
-
         paths: list[str] = []
         async with aclosing(chunks):
             async for chunk in chunks:
@@ -247,9 +256,4 @@ async def async_audio_chunk_paths(
                 paths.append(str(path))
         yield paths
     finally:
-        if directory is not None:
-            await async_await_owned(
-                asyncio.create_task(
-                    _async_remove_audio_directory(hass, directory, budget, reserved)
-                )
-            )
+        await cleanup(directory, reserved)
