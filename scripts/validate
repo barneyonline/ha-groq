@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Run the full local contract once and reuse its coverage database.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if (($# == 0)); then
+  base=$(git merge-base "${VALIDATION_BASE:-origin/main}" HEAD)
+  paths=$(git diff --name-only --diff-filter=ACMRT "$base" -- 'custom_components/groq/*.py')
+  untracked=$(git ls-files --others --exclude-standard -- 'custom_components/groq/*.py')
+  while IFS= read -r path; do
+    if [[ -n "$path" ]]; then set -- "$@" "$path"; fi
+  done <<< "$paths
+$untracked"
+fi
+for path in "$@"; do
+  if [[ ! "$path" =~ ^custom_components/groq/([a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.py$ || ! -f "$path" ]]; then
+    echo "Expected an existing integration Python module: $path" >&2
+    exit 2
+  fi
+done
+
+scripts/test pre-commit run --all-files
+scripts/strict-typing
+scripts/test python scripts/check_ha_typing.py
+scripts/test python scripts/validate_quality_scale.py
+scripts/test python scripts/importtime_profile.py --strict-integration-warnings
+scripts/test python -m pytest --cov=custom_components.groq --cov-report=term-missing --cov-report=xml --cov-fail-under=100 --junitxml=junit.xml -o junit_family=legacy
+if (($#)); then
+  include=$(IFS=,; echo "$*")
+  scripts/test python -m coverage report -m --include="$include" --fail-under=100
+fi
+git diff --check
+git diff --cached --check
