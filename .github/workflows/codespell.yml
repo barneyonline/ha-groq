@@ -4,50 +4,11 @@ permissions:
   contents: read
 
 on:
-  pull_request:
-    paths:
-      - "custom_components/groq/**/*.py"
-      - "custom_components/groq/**/*.yaml"
-      - "custom_components/groq/**/*.yml"
-      - "custom_components/groq/strings.json"
-      - "custom_components/groq/translations/en*.json"
-      - "scripts/**/*.py"
-      - "tests/components/groq/**/*.py"
-      - "tests/scripts/**/*.py"
-      - ".codespellignore"
-      - ".pre-commit-config.yaml"
-      - "*.md"
-      - "*.yaml"
-      - "*.yml"
-      - "**/*.md"
-      - "**/*.yaml"
-      - "**/*.yml"
-      - ".github/workflows/codespell.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "custom_components/groq/**/*.py"
-      - "custom_components/groq/**/*.yaml"
-      - "custom_components/groq/**/*.yml"
-      - "custom_components/groq/strings.json"
-      - "custom_components/groq/translations/en*.json"
-      - "scripts/**/*.py"
-      - "tests/components/groq/**/*.py"
-      - "tests/scripts/**/*.py"
-      - ".codespellignore"
-      - ".pre-commit-config.yaml"
-      - "*.md"
-      - "*.yaml"
-      - "*.yml"
-      - "**/*.md"
-      - "**/*.yaml"
-      - "**/*.yml"
-      - ".github/workflows/codespell.yml"
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: spelling-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -57,15 +18,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Run codespell in Home Assistant Docker
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git fetch origin "${{ github.base_ref }}" --depth=1
-            changed_files="$(git diff --name-only "origin/${{ github.base_ref }}" HEAD)"
+            changed_files="$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD)"
             if printf '%s\n' "$changed_files" | grep -Eq '^(\.codespellignore|\.pre-commit-config\.yaml)$'; then
               scripts/test pre-commit run codespell --all-files
             else
-              scripts/test pre-commit run codespell --from-ref "origin/${{ github.base_ref }}" --to-ref HEAD
+              scripts/test pre-commit run codespell --from-ref "${{ github.event.pull_request.base.sha }}" --to-ref HEAD
             fi
           else
             scripts/test pre-commit run codespell --all-files

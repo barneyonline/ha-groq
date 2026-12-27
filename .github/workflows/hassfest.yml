@@ -4,26 +4,13 @@ permissions:
   contents: read
 
 on:
-  pull_request:
-    paths:
-      - "custom_components/groq/**"
-      - "quality_scale.yaml"
-      - "hacs.json"
-      - ".github/workflows/hassfest.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "custom_components/groq/**"
-      - "quality_scale.yaml"
-      - "hacs.json"
-      - ".github/workflows/hassfest.yml"
+  workflow_call:
   schedule:
     - cron: "0 0 * * *"
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: hassfest-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

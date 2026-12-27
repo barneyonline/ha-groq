@@ -5,6 +5,11 @@ on:
   push:
     branches: [main, "release/**"]
   workflow_dispatch:
+    inputs:
+      compatibility_core_version:
+        description: Exact Core release or beta (blank selects latest stable)
+        type: string
+        required: false
   workflow_call:
 
 permissions:
@@ -18,7 +23,14 @@ jobs:
   changes:
     runs-on: ubuntu-26.04
     outputs:
-      tests: ${{ steps.select.outputs.tests }}
+      checks: ${{ steps.select.outputs.checks }}
+      compatibility: ${{ steps.select.outputs.compatibility }}
+      hacs: ${{ steps.select.outputs.hacs }}
+      hassfest: ${{ steps.select.outputs.hassfest }}
+      quality: ${{ steps.select.outputs.quality }}
+      spelling: ${{ steps.select.outputs.spelling }}
+      scripts: ${{ steps.select.outputs.scripts }}
+      translations: ${{ steps.select.outputs.translations }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -30,26 +42,63 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          python3 - <<'PYTHON'
-          import os
-          import subprocess
-          from fnmatch import fnmatchcase
-          patterns = ['custom_components/groq/**', 'tests/components/groq/**', 'tests/scripts/**', '.pre-commit-config.yaml', '.ruff.toml', 'pyproject.toml', 'pytest.ini', 'codecov.yml', 'devtools/docker/**', 'hacs.json', 'quality_scale.yaml', 'scripts/**', 'README.md', 'CONTRIBUTING.md', '.github/workflows/tests.yml', '.github/workflows/coverage-reporting.yml', '.github/workflows/release-candidate.yml', '.github/workflows/release-assets.yml', 'AGENTS.md']
-          selected = True
-          if os.environ['EVENT_NAME'] == 'pull_request':
-              paths = subprocess.check_output(
-                  ['git', 'diff', '--no-renames', '--name-only',
-                   os.environ['BASE_SHA'] + '...' + os.environ['HEAD_SHA']], text=True
-              ).splitlines()
-              selected = any(fnmatchcase(path, pattern) for path in paths for pattern in patterns)
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write(f'tests={str(selected).lower()}\n')
-          PYTHON
+        run: python3 scripts/ci_checks.py
+
+  hacs:
+    needs: changes
+    if: needs.changes.outputs.hacs == 'true'
+    uses: ./.github/workflows/validate.yaml
+
+  hassfest:
+    needs: changes
+    if: needs.changes.outputs.hassfest == 'true'
+    uses: ./.github/workflows/hassfest.yml
+
+  spelling:
+    needs: changes
+    if: needs.changes.outputs.spelling == 'true'
+    uses: ./.github/workflows/codespell.yml
+
+  quality:
+    needs: changes
+    if: needs.changes.outputs.quality == 'true'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: |
+          scripts/test python scripts/validate_quality_scale.py
+
+  translations:
+    needs: changes
+    if: needs.changes.outputs.translations == 'true'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: |
+          scripts/test python -m pytest -q tests/components/groq/test_manifest.py
+
+  scripts:
+    needs: changes
+    if: needs.changes.outputs.scripts == 'true'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: |
+          scripts/test env SKIP=codespell pre-commit run --all-files
+          scripts/test python -m pytest -q tests/scripts
+          node --test tests/scripts/test_coverage_attribution.cjs
 
   checks:
+    outputs:
+      fingerprint: ${{ steps.packages.outputs.fingerprint }}
     needs: changes
-    if: needs.changes.outputs.tests == 'true'
+    if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -67,12 +116,25 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-pre-commit-${{ hashFiles('.pre-commit-config.yaml', 'devtools/docker/Dockerfile', 'devtools/docker/requirements-*.txt', 'scripts/verify_test_environment.py') }}
       - name: Build and start Home Assistant test environment
         run: scripts/test --prepare
+      - name: Identify tested packages and tree
+        id: packages
+        run: |
+          set -o pipefail
+          packages=$(scripts/test python -m pip freeze --all | grep -v '^{"homeassistant":' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+          echo "fingerprint=$(git rev-parse HEAD^{tree})-$packages" >> "$GITHUB_OUTPUT"
       - name: Verify Home Assistant dependencies
         run: scripts/test python -m pip check
       - name: Test coverage source attribution
         run: node --test tests/scripts/test_coverage_attribution.cjs
       - name: Run pre-commit in Home Assistant Docker
-        run: scripts/test pre-commit run --all-files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -n "$BASE" ]] && git diff --quiet "$BASE"...HEAD -- .pre-commit-config.yaml .ruff.toml pyproject.toml .codespellignore; then
+            scripts/test env SKIP=codespell pre-commit run --from-ref "$BASE" --to-ref HEAD
+          else
+            scripts/test env SKIP=codespell pre-commit run --all-files
+          fi
       - name: Restore pre-commit cache ownership for the runner
         if: ${{ always() }}
         shell: bash
@@ -85,10 +147,6 @@ jobs:
           if [ -d "$cache_dir" ]; then
             sudo chown -RhP -- "$(id -u):$(id -g)" "$cache_dir"
           fi
-      - name: Validate quality scale evidence in Home Assistant Docker
-        run: |
-          scripts/test python scripts/validate_quality_scale.py
-          scripts/test python -m pytest -q tests/scripts/test_validate_quality_scale.py
       - name: Gate integration import deprecations in Home Assistant Docker
         run: >
           scripts/test python scripts/importtime_profile.py
@@ -108,9 +166,8 @@ jobs:
         id: changed
         shell: bash
         run: |
-          git fetch origin "${{ github.base_ref }}" --depth=1
           mapfile -t changed < <(
-            git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- "custom_components/groq/*.py" |
+            git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- "custom_components/groq/*.py" |
             while IFS= read -r path; do
               [ -f "$path" ] && printf '%s\n' "$path"
             done
@@ -144,9 +201,11 @@ jobs:
           if-no-files-found: ignore
       - name: Enforce 100% coverage on changed integration modules
         if: ${{ github.event_name == 'pull_request' && steps.pytest.outcome == 'success' && steps.changed.outputs.include != '' }}
+        env:
+          MODULES: ${{ steps.changed.outputs.include }}
         run: >
           scripts/test python -m coverage report -m
-          --include='${{ steps.changed.outputs.include }}'
+          --include="$MODULES"
           --fail-under=100
       - name: Check report file budgets
         id: report_budget
@@ -186,42 +245,54 @@ jobs:
         if: ${{ steps.pytest.outcome == 'failure' }}
         run: exit 1
 
-  minimum-homeassistant:
-    needs: changes
-    if: needs.changes.outputs.tests == 'true'
+  compatibility:
+    needs: [changes, checks]
+    if: needs.changes.outputs.compatibility == 'true'
     runs-on: ubuntu-26.04
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          # Match the primary test job and its report attribution.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Build and verify minimum Home Assistant environment
-        run: scripts/test --minimum --prepare
-      - name: Verify minimum Home Assistant dependencies
-        run: scripts/test --minimum python -m pip check
-      - name: Verify minimum Home Assistant typing contracts
-        run: scripts/test --minimum python scripts/check_ha_typing.py
-      - name: Run component tests against minimum Home Assistant
+      - name: Select compatible Core and test helper
+        env:
+          VERSION: ${{ inputs.compatibility_core_version }}
+        run: |
+          version="${VERSION:-$(curl --fail --silent --show-error --retry 3 https://pypi.org/pypi/homeassistant/json | jq -er .info.version)}"
+          [[ "$version" =~ ^[0-9]{4}\.[0-9]+\.[0-9]+(b[0-9]+)?$ ]] || exit 1
+          echo "HA_VERSION=$version" >> "$GITHUB_ENV"
+          if ! grep -Fxq "homeassistant==$version" devtools/docker/requirements-min-ha.txt; then
+            sed -i -E "s/^homeassistant==.*/homeassistant==$version/; s/^pytest-homeassistant==.*/pytest-homeassistant[bluetooth]==$version/; /^habluetooth==/d" devtools/docker/requirements-min-ha.txt
+          fi
+      - name: Check compatibility environment
+        id: packages
+        env:
+          PRIMARY: ${{ needs.checks.outputs.fingerprint }}
+        run: |
+          set -o pipefail
+          scripts/test --minimum --prepare
+          scripts/test --minimum python scripts/check_ha_typing.py
+          packages=$(scripts/test --minimum python -m pip freeze --all | grep -v '^{"homeassistant":' | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PRIMARY" == "$(git rev-parse HEAD^{tree})-$packages" ]]; then
+            echo "identical=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test compatibility
+        if: steps.packages.outputs.identical != 'true'
         id: pytest
         run: >
           scripts/test --minimum python -m pytest tests/components/groq -q
-          --log-file=.test-cache/minimum-test-runtime.log
-          --log-file-level=WARNING
-      - name: Upload minimum Home Assistant warning and error logs
-        if: ${{ always() && (steps.pytest.outcome == 'success' || steps.pytest.outcome == 'failure') }}
+          --log-file=.test-cache/compatibility.log --log-file-level=WARNING
+      - name: Upload compatibility runtime logs
+        if: always() && (steps.pytest.outcome == 'success' || steps.pytest.outcome == 'failure')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: minimum-test-runtime-logs
-          path: .test-cache/minimum-test-runtime.log
+          name: compatibility-runtime-logs
+          path: .test-cache/compatibility.log
           if-no-files-found: ignore
 
   repository-checks:
     name: Repository checks
     if: ${{ always() }}
-    needs: [changes, checks, minimum-homeassistant]
+    needs: [changes, checks, compatibility, hacs, hassfest, quality, spelling, scripts, translations]
     runs-on: ubuntu-26.04
     permissions: {}
     steps:
@@ -233,7 +304,12 @@ jobs:
           import json
           import os
           results = json.loads(os.environ['RESULTS'])
-          failed = [name for name, job in results.items() if job['result'] not in {'success', 'skipped'}]
+          selected = results['changes']['outputs']
+          failed = []
+          for name, job in results.items():
+              required = name == 'changes' or selected.get(name) != 'false'
+              if job['result'] != 'success' and (required or job['result'] != 'skipped'):
+                  failed.append(name)
           if failed:
               raise SystemExit('Required checks did not pass: ' + ', '.join(failed))
           print('All applicable repository checks passed.')

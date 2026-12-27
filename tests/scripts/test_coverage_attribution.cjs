@@ -14,7 +14,7 @@ const sha = 'a'.repeat(40);
 
 function fixture() {
   const run = {
-    id: 123, run_attempt: 2, conclusion: 'success', event: 'pull_request',
+    id: 123, html_url: 'url', status: 'completed', run_attempt: 2, conclusion: 'success', event: 'pull_request',
     repository: { id: 1 }, head_repository: { id: 2, owner: { login: 'contributor' } },
     path: '.github/workflows/tests.yml', head_sha: sha, head_branch: 'feature/speech',
     pull_requests: [],
@@ -26,14 +26,14 @@ function fixture() {
   return { run, pr };
 }
 
-async function resolveSource({ run, prs, associated = [] }) {
+async function resolveSource({ run, prs, associated = [], manual = false }) {
   const outputs = {}, notices = [], calls = [];
   const rest = {
     repos: { listPullRequestsAssociatedWithCommit: 'associated' },
-    pulls: { list: 'pulls' }, actions: { listWorkflowRunArtifacts: 'artifacts' },
+    pulls: { list: 'pulls' }, actions: { getWorkflowRun: async () => ({data: run}), listWorkflowRunArtifacts: 'artifacts' },
   };
   await execute(
-    { payload: { workflow_run: run, repository: { id: 1 } }, repo: { owner: 'maintainer', repo: 'integration' } },
+    { payload: { workflow_run: manual ? undefined : run, inputs: {run_id: '123'}, repository: { id: 1 } }, repo: { owner: 'maintainer', repo: 'integration' } },
     { rest, paginate: async (endpoint, params) => {
       calls.push({ endpoint, params });
       if (endpoint === 'associated') return associated;
@@ -50,7 +50,7 @@ async function resolveSource({ run, prs, associated = [] }) {
 test('fork PR resolves with empty workflow and base-commit associations', async () => {
   const { run, pr } = fixture();
   const result = await resolveSource({ run, prs: [pr] });
-  assert.deepEqual(result.outputs, { artifact_id: '456', sha, branch: 'feature/speech', pr: '78' });
+  assert.deepEqual(result.outputs, { run_id: '123', attempt: '2', url: 'url', repo_id: '2', artifact_id: '456', sha, branch: 'feature/speech', pr: '78' });
   assert.deepEqual(result.notices, []);
   assert.deepEqual(result.calls[0], { endpoint: 'pulls', params: {
     owner: 'maintainer', repo: 'integration', state: 'open', head: 'contributor:feature/speech', per_page: 100,
@@ -95,7 +95,7 @@ for (const branch of ['main', 'release/1.0']) {
     const { run } = fixture();
     Object.assign(run, { event: 'push', head_branch: branch, head_repository: { id: 1 } });
     const result = await resolveSource({ run });
-    assert.deepEqual(result.outputs, { artifact_id: '456', sha, branch, pr: '' });
+    assert.deepEqual(result.outputs, { run_id: '123', attempt: '2', url: 'url', repo_id: '1', artifact_id: '456', sha, branch, pr: '' });
     assert.equal(result.calls[0].endpoint, 'artifacts');
   });
 }
@@ -107,3 +107,61 @@ for (const branch of ['feature/untrusted', 'main']) {
     await assert.rejects(resolveSource({ run }), /Unexpected push report source/);
   });
 }
+
+test('manual recovery requires a completed producer', async () => {
+  const { run, pr } = fixture();
+  const result = await resolveSource({run, prs: [pr], manual: true});
+  assert.equal(result.outputs.run_id, '123');
+  run.status = 'in_progress';
+  await assert.rejects(resolveSource({run, prs: [pr], manual: true}), /still running/);
+});
+
+test('rejects changes after artifact selection', async () => {
+  const { run, pr } = fixture();
+  const { outputs } = await resolveSource({run, prs: [pr]});
+  const check = workflow.split('          script: |\n')[2].split('      - name:')[0];
+  const verify = new (Object.getPrototypeOf(async function () {}).constructor)(
+    'context', 'github', 'process', check,
+  );
+  const invoke = () => verify({payload: {repository: {id: 1}}}, {rest: {
+    actions: {getWorkflowRun: async () => ({data: run})},
+    pulls: {get: async () => ({data: pr})},
+  }}, {env: {SOURCE: JSON.stringify(outputs)}});
+  await invoke();
+  pr.head.sha = 'b'.repeat(40);
+  await assert.rejects(invoke(), /PR changed/);
+  run.run_attempt++;
+  await assert.rejects(invoke(), /Producer changed/);
+});
+
+const assignment = readFileSync(resolve(__dirname, '../../.github/workflows/auto_assign.yml'), 'utf8');
+const assign = new (Object.getPrototypeOf(async function () {}).constructor)(
+  'context', 'github', assignment.split('          script: |\n')[1],
+);
+
+async function reconcile({ scheduled = false, history = [], managed = false, stale = false }) {
+  const { run, pr } = fixture();
+  const calls = [];
+  pr.assignees = [];
+  pr.user = {login: 'author'};
+  pr.labels = managed ? [{name: 'automation/hal'}] : [];
+  if (stale) pr.head.sha = 'b'.repeat(40);
+  await assign({eventName: scheduled ? 'schedule' : 'workflow_run', payload: {workflow_run: run}}, {
+    rest: {
+      pulls: {list: 'pulls', requestReviewers: () => calls.push('review')},
+      issues: {listEventsForTimeline: 'events', addAssignees: () => calls.push('assign')},
+    },
+    paginate: async endpoint => endpoint === 'pulls' ? [pr] : history,
+  });
+  return calls;
+}
+
+test('assignment respects stale branches, automation and manual decisions', async () => {
+  assert.deepEqual(await reconcile({}), ['assign', 'review']);
+  assert.deepEqual(await reconcile({stale: true}), []);
+  assert.deepEqual(await reconcile({managed: true}), ['assign']);
+  const login = 'barneyonline';
+  assert.deepEqual(await reconcile({scheduled: true, history: [
+    {event: 'unassigned', assignee: {login}}, {event: 'reviewed', user: {login}},
+  ]}), []);
+});
