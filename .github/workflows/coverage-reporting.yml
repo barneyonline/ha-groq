@@ -82,6 +82,10 @@ jobs:
             const matches = artifacts.filter(artifact =>
               artifact.name === `coverage-evidence-${run.run_attempt}` && !artifact.expired);
             if (!matches.length) {
+              if (run.conclusion === 'cancelled') {
+                core.notice('Cancelled producer has no available coverage reports');
+                return;
+              }
               if (run.conclusion !== 'success') throw new Error('Failed producer did not preserve reports');
               core.notice('This change did not produce coverage reports');
               return;
