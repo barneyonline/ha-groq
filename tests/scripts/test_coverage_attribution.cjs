@@ -26,7 +26,7 @@ function fixture() {
   return { run, pr };
 }
 
-async function resolveSource({ run, prs, associated = [], manual = false }) {
+async function resolveSource({ run, prs, associated = [], manual = false, artifacts }) {
   const outputs = {}, notices = [], calls = [];
   const rest = {
     repos: { listPullRequestsAssociatedWithCommit: 'associated' },
@@ -40,12 +40,32 @@ async function resolveSource({ run, prs, associated = [], manual = false }) {
       if (endpoint === 'pulls') return prs;
       assert.equal(endpoint, 'artifacts');
       assert.equal(params.run_id, 123);
-      return [{ name: 'coverage-evidence-2', id: 456, size_in_bytes: 25712, expired: false }];
+      return artifacts ?? [{ name: 'coverage-evidence-2', id: 456, size_in_bytes: 25712, expired: false }];
     } },
     { setOutput: (key, value) => { outputs[key] = value; }, notice: text => notices.push(text) },
   );
   return { outputs, notices, calls };
 }
+
+for (const manual of [false, true]) {
+  test(`cancelled push without reports is a no-op (manual=${manual})`, async () => {
+    const { run } = fixture();
+    Object.assign(run, { event: 'push', head_branch: 'main', head_repository: run.repository,
+      conclusion: 'cancelled' });
+    const result = await resolveSource({ run, manual, artifacts: [] });
+    assert.deepEqual(result.outputs, {});
+    assert.match(result.notices[0], /cancelled/i);
+  });
+}
+
+test('failed producers still require reports and cancelled runs keep available evidence', async () => {
+  const { run, pr } = fixture();
+  run.conclusion = 'failure';
+  await assert.rejects(resolveSource({ run, prs: [pr], artifacts: [] }), /did not preserve reports/);
+  run.conclusion = 'cancelled';
+  const result = await resolveSource({ run, prs: [pr] });
+  assert.equal(result.outputs.artifact_id, '456');
+});
 
 test('fork PR resolves with empty workflow and base-commit associations', async () => {
   const { run, pr } = fixture();
@@ -146,12 +166,17 @@ async function reconcile({ scheduled = false, history = [], managed = false, sta
   pr.user = {login: 'author'};
   pr.labels = managed ? [{name: 'automation/hal'}] : [];
   if (stale) pr.head.sha = 'b'.repeat(40);
-  await assign({eventName: scheduled ? 'schedule' : 'workflow_run', payload: {workflow_run: run}}, {
+  await assign({eventName: scheduled ? 'schedule' : 'workflow_run', payload: scheduled ? {} : {workflow_run: run}}, {
     rest: {
       pulls: {list: 'pulls', requestReviewers: () => calls.push('review')},
       issues: {listEventsForTimeline: 'events', addAssignees: () => calls.push('assign')},
     },
-    paginate: async endpoint => endpoint === 'pulls' ? [pr] : history,
+    paginate: async (endpoint, params) => {
+      if (endpoint !== 'pulls') return history;
+      assert.equal(params.state, 'open');
+      if (scheduled) assert.equal('head' in params, false);
+      return [pr];
+    },
   });
   return calls;
 }
@@ -159,6 +184,7 @@ async function reconcile({ scheduled = false, history = [], managed = false, sta
 test('assignment respects stale branches, automation and manual decisions', async () => {
   assert.deepEqual(await reconcile({}), ['assign', 'review']);
   assert.deepEqual(await reconcile({stale: true}), []);
+  assert.deepEqual(await reconcile({scheduled: true}), ['assign', 'review']);
   assert.deepEqual(await reconcile({managed: true}), ['assign']);
   const login = 'barneyonline';
   assert.deepEqual(await reconcile({scheduled: true, history: [
