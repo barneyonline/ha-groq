@@ -22,9 +22,16 @@ class RepositoryChecksTests(unittest.TestCase):
         self.assertEqual("${{ always() }}", summary["if"])
         self.assertEqual(set(jobs) - {"repository-checks"}, set(summary["needs"]))
         script = summary["steps"][0]["run"]
-        for result in ("success", "skipped", "failure", "cancelled"):
+        for result, selected, expected in (
+            ("success", "true", True),
+            ("skipped", "false", True),
+            ("skipped", "true", False),
+            ("failure", "true", False),
+            ("cancelled", "true", False),
+        ):
             with self.subTest(result=result):
                 results = {name: {"result": "success"} for name in summary["needs"]}
+                results["changes"]["outputs"] = {summary["needs"][-1]: selected}
                 results[summary["needs"][-1]]["result"] = result
                 completed = subprocess.run(
                     ["bash", "-e", "-c", script],
@@ -33,9 +40,7 @@ class RepositoryChecksTests(unittest.TestCase):
                     text=True,
                     check=False,
                 )
-                self.assertEqual(
-                    result in {"success", "skipped"}, completed.returncode == 0
-                )
+                self.assertEqual(expected, completed.returncode == 0)
 
     def test_required_check_runs_for_every_pr_and_main_or_release_push(self) -> None:
         workflow = yaml.load(

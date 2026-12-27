@@ -3,6 +3,12 @@ name: Coverage Reporting
 # Test jobs have no reporting credentials. This default-branch workflow only
 # reads Git metadata without checking out or executing candidate files.
 on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Completed Tests run ID to recover
+        required: true
+        type: string
   workflow_run:
     workflows: [Tests]
     types: [completed]
@@ -10,12 +16,12 @@ on:
 permissions: {}
 
 concurrency:
-  group: coverage-reporting-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  group: coverage-reporting-${{ inputs.run_id || github.event.workflow_run.id }}
   cancel-in-progress: false
 
 jobs:
   upload:
-    if: ${{ github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'push' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'push' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -29,7 +35,14 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
-            const run = context.payload.workflow_run;
+            let run = context.payload.workflow_run;
+            if (!run) {
+              const id = context.payload.inputs.run_id;
+              if (!/^[1-9][0-9]*$/.test(id)) throw new Error('Invalid run ID');
+              ({ data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: id }));
+              if (run.status !== 'completed') throw new Error('Producer is still running');
+            }
+            if (!['push', 'pull_request'].includes(run.event)) throw new Error('Invalid event');
             if (run.repository.id !== context.payload.repository.id ||
                 run.path !== '.github/workflows/tests.yml' ||
                 !/^[0-9a-f]{40}$/.test(run.head_sha)) {
@@ -76,6 +89,10 @@ jobs:
             if (matches.length !== 1 || matches[0].size_in_bytes > 33554432) {
               throw new Error('Unexpected report artifact count or size');
             }
+            core.setOutput('run_id', String(run.id));
+            core.setOutput('attempt', String(run.run_attempt));
+            core.setOutput('url', run.html_url);
+            core.setOutput('repo_id', String(run.head_repository.id));
             core.setOutput('artifact_id', String(matches[0].id));
             core.setOutput('sha', run.head_sha);
             core.setOutput('branch', branch);
@@ -102,7 +119,7 @@ jobs:
           artifact-ids: ${{ steps.source.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/reports
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.source.outputs.run_id }}
           github-token: ${{ github.token }}
       - name: Validate report files
         if: ${{ steps.source.outputs.artifact_id != '' }}
@@ -130,6 +147,32 @@ jobs:
           if total > 33554432:
               raise SystemExit('Report aggregate budget exceeded')
           PYTHON
+      - name: Recheck producer and PR before uploading
+        if: steps.source.outputs.artifact_id != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          SOURCE: ${{ toJSON(steps.source.outputs) }}
+        with:
+          script: |
+            const source = JSON.parse(process.env.SOURCE);
+            const { data: run } = await github.rest.actions.getWorkflowRun({
+              ...context.repo, run_id: source.run_id,
+            });
+            if (run.status !== 'completed' || String(run.run_attempt) !== source.attempt ||
+                run.head_sha !== source.sha || run.head_branch !== source.branch ||
+                String(run.head_repository?.id) !== source.repo_id) {
+              throw new Error('Producer changed');
+            }
+            if (source.pr) {
+              const { data: pr } = await github.rest.pulls.get({
+                ...context.repo, pull_number: Number(source.pr),
+              });
+              if (pr.state !== 'open' || pr.head.sha !== source.sha ||
+                  pr.head.ref !== source.branch || String(pr.head.repo?.id) !== source.repo_id ||
+                  pr.base.repo.id !== context.payload.repository.id) {
+                throw new Error('PR changed');
+              }
+            }
       - name: Upload coverage to Codecov
         id: coverage_upload
         if: ${{ steps.source.outputs.artifact_id != '' }}
@@ -143,15 +186,15 @@ jobs:
           root_dir: ${{ runner.temp }}/codecov-source
           network_filter: custom_components/groq/
           working-directory: ${{ runner.temp }}/codecov-work
-          name: coverage-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+          name: coverage-${{ steps.source.outputs.run_id }}-${{ steps.source.outputs.attempt }}
           plugins: noop
           disable_search: true
           disable_file_fixes: true
           override_commit: ${{ steps.source.outputs.sha }}
           override_branch: ${{ steps.source.outputs.branch }}
           override_pr: ${{ steps.source.outputs.pr }}
-          override_build: ${{ github.event.workflow_run.id }}.${{ github.event.workflow_run.run_attempt }}
-          override_build_url: ${{ github.event.workflow_run.html_url }}
+          override_build: ${{ steps.source.outputs.run_id }}.${{ steps.source.outputs.attempt }}
+          override_build_url: ${{ steps.source.outputs.url }}
           slug: ${{ github.repository }}
           fail_ci_if_error: true
       - name: Upload test results to Codecov
@@ -167,8 +210,8 @@ jobs:
           root_dir: ${{ runner.temp }}/codecov-source
           network_filter: custom_components/groq/
           working-directory: ${{ runner.temp }}/codecov-work
-          name: junit-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
-          job_code: junit-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+          name: junit-${{ steps.source.outputs.run_id }}-${{ steps.source.outputs.attempt }}
+          job_code: junit-${{ steps.source.outputs.run_id }}-${{ steps.source.outputs.attempt }}
           report_type: test_results
           plugins: noop
           disable_file_fixes: true
@@ -176,16 +219,16 @@ jobs:
           override_commit: ${{ steps.source.outputs.sha }}
           override_branch: ${{ steps.source.outputs.branch }}
           override_pr: ${{ steps.source.outputs.pr }}
-          override_build: ${{ github.event.workflow_run.id }}.${{ github.event.workflow_run.run_attempt }}
-          override_build_url: ${{ github.event.workflow_run.html_url }}
+          override_build: ${{ steps.source.outputs.run_id }}.${{ steps.source.outputs.attempt }}
+          override_build_url: ${{ steps.source.outputs.url }}
           slug: ${{ github.repository }}
           fail_ci_if_error: true
       - name: Verify processed coverage and test results for this attempt
         if: ${{ steps.source.outputs.artifact_id != '' && steps.coverage_upload.outcome == 'success' && steps.junit_upload.outcome == 'success' }}
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
-          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
-          SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          SOURCE_RUN_ID: ${{ steps.source.outputs.run_id }}
+          SOURCE_RUN_ATTEMPT: ${{ steps.source.outputs.attempt }}
         run: |
           python3 - <<'PYTHON'
           import json

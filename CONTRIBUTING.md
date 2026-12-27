@@ -114,6 +114,38 @@ controls. Keep the 100% integration and changed-module coverage gates. The optio
 `python -m pytest scripts/benchmark_runtime.py -q -s` command inside the harness
 measures warmed local overhead with mocked provider I/O; it is not live latency.
 
+## Continuous integration
+
+Tests selects jobs from the complete PR diff. Repository checks collects their
+results, including reusable HACS, hassfest and spelling workflows. Daily HACS
+and hassfest checks remain independent. PR assignment runs when Tests is
+requested with an hourly fallback for missed events.
+
+| Changes | Checks |
+| --- | --- |
+| Contributor guide, agent instructions, PR template or changelog | Spelling |
+| Markdown under docs/ | Spelling and quality scale |
+| README | Spelling, quality scale and HACS |
+| Manifest version only | Quality scale, HACS and hassfest |
+| Locale JSON | Manifest and locale contracts, quality scale, HACS, hassfest and spelling for English |
+| Maintenance tests or selected standalone utilities | Script tests and spelling |
+| Integration code, dependencies, workflows and unknown paths | Full validation |
+
+Mixed changes combine checks. Full runs include maintenance and locale tests.
+PR hooks use changed files unless tooling configuration changes. Main, release
+pushes and manual runs use full validation.
+
+The pinned minimum produces coverage for the PR head. Compatibility tests
+use the merge tree with latest stable Core and the matching helper. Only PRs
+with identical trees and resolved packages can skip duplicate pytest execution.
+Set `compatibility_core_version` on a manual Tests run for a release or beta.
+
+Coverage Reporting reads the producer Git index without checking out candidate
+files. To recover a missed upload, dispatch that workflow from main with the
+completed Tests run ID while the latest attempt's artifacts remain available.
+The reporter rechecks the attempt and PR before upload. Exercise attribution
+offline with `node --test tests/scripts/test_coverage_attribution.cjs`.
+
 ## Warnings And CI Logs
 
 Pytest treats Python warnings as errors. The filters in `pytest.ini` match
@@ -126,7 +158,7 @@ and the import-time check also rejects integration deprecations. Use
 `-W always` only to audit filtered warnings because it overrides this policy.
 
 Python warnings and logging records are separate. CI retains WARNING-level
-runtime logs for the primary and minimum-version profiles,
+runtime logs for the primary and compatibility profiles,
 including failed test runs.
 Keep production error logs visible. Tests that exercise API failures, oversized
 audio, or missing ffmpeg should assert the expected records with `caplog`.
@@ -229,7 +261,7 @@ The `ha-runtime` service is for manual verification only. Keep automated checks 
 - Keep pull requests focused. Separate refactors from functional changes.
 - Rebase on top of the latest `main` before requesting review to avoid merge conflicts.
 - Fill out the pull request template, including exact test commands.
-- Ensure GitHub Actions workflows for tests, hassfest, validation, and quality scale pass.
+- Ensure Repository checks passes and review the separate coverage report.
 - For UI, translation, or Home Assistant flow changes, include screenshots or highlight impacted strings.
 - For user-facing behavior changes, update `README.md` in the same pull request.
 
