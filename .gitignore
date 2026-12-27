@@ -5,3 +5,8 @@
 .test-cache/
 __pycache__/
 *.py[cod]
+.coverage
+.coverage.*
+/coverage.xml
+/junit.xml
+.DS_Store
