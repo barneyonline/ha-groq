@@ -1,55 +1,57 @@
-# Repository Guidelines
+# Repository guidelines
 
-## Project Structure & Module Organization
-- `custom_components/groq/`: Home Assistant integration source.
-  - `config_flow.py`: UI setup/options logic.
-  - `tts.py`: TTS entity and audio post‑processing (ffmpeg).
-  - `api.py`: Shared async Groq API client for text, STT, vision, and TTS.
-  - `const.py`: Constants and built‑ins (models, voices).
-- `tests/`: Pytest unit tests run against the Home Assistant Docker test image.
-  - `tests/components/groq/`: integration tests and Home Assistant component checks.
-  - `tests/scripts/`: tests for repository maintenance scripts.
-- `README.md`, `hacs.json`, `manifest.json`: Integration metadata and docs.
+## Architecture
 
-## Build, Test, and Development Commands
-- Run tests: `scripts/test`
-  - Builds/runs the Home Assistant Docker test image and executes `python -m pytest -q`.
-  - Pass extra commands after the script when needed, for example `scripts/test python -m pytest tests/components/groq -q`.
-- CI parity checks:
-  - `scripts/test python scripts/validate_quality_scale.py`
-  - `scripts/test python scripts/importtime_profile.py --strict-integration-warnings`
-  - `scripts/test python -m pytest --cov=custom_components.groq --cov-report=term-missing --cov-fail-under=80 -q`
-- Lint/format: use the Docker harness or local `ruff`/`black`; keep diffs minimal.
-- No build step required. For end‑to‑end checks, install in a HA instance per README.
+Read [the architecture guide](docs/architecture.md) before cross-cutting changes.
+Under `custom_components/groq/`, start with:
 
-## Coding Style & Naming Conventions
-- Python 3.14, 4‑space indentation, PEP 8 style.
-- Use type hints; prefer `async`/await for I/O and HA APIs.
-- Filenames and module symbols: `snake_case`; constants in `const.py` are `UPPER_SNAKE_CASE`.
-- Log with `_LOGGER` and avoid logging secrets (API keys, tokens).
+- `__init__.py`, `runtime.py`, `config_flow.py` and `subentries.py` for setup and lifecycle.
+- `api.py`, `model_registry.py` and `rate_limit.py` for provider access and discovery.
+- `conversation.py`, `ai_task.py`, `streaming.py` and `tool_tasks.py` for Assist, AI Tasks, streamed responses and tool execution.
+- `attachments.py`, `stt.py`, `long_recording.py` and `tts.py` for images, transcription and speech synthesis.
+- `services.py`, `repairs.py` and `diagnostics.py` for actions and support.
 
-## Testing Guidelines
-- Framework: `pytest` with `@pytest.mark.asyncio` for async tests.
-- Add integration tests under `tests/components/groq/` and script tests under `tests/scripts/`; files are named `test_*.py` and functions start with `test_`.
-- Cover: config validation (`config_flow.validate_user_input`), TTS audio processing options, and network/error paths in `GroqApiClient.async_synthesize_speech`.
-- Run: `scripts/test`; keep tests isolated with mocks for network/process boundaries.
+## Environment and validation
 
-## Commit & Pull Request Guidelines
-- Commits: concise, imperative mood (e.g., "Add dynamic voice selector").
-- Before pushing to `origin`, run the full local verification set and fix any failures:
-  - `scripts/test pre-commit run --all-files`
-  - `scripts/strict-typing`
-  - `scripts/test python scripts/validate_quality_scale.py`
-  - `scripts/test python scripts/importtime_profile.py --strict-integration-warnings`
-  - `scripts/test python -m pytest --cov=custom_components.groq --cov-report=term-missing --cov-report=xml --cov-fail-under=100 --junitxml=junit.xml -o junit_family=legacy`
-  - `scripts/test bash -lc "COVERAGE_FILE=/tmp/groq.coverage python -m coverage erase && COVERAGE_FILE=/tmp/groq.coverage python -m coverage run -m pytest tests/components/groq -q && COVERAGE_FILE=/tmp/groq.coverage python -m coverage report -m --include=<changed-custom-components-groq-python-files-comma-separated> --fail-under=100"`
-  - `git diff --check`
-- PRs must include:
-  - Clear description and rationale; link related issues.
-  - Tests for new logic or bug fixes.
-  - Updates to `README.md` if options/models/usage change.
-  - Screenshots of HA config screens if UI flows change.
+Use Python 3.14 and the pinned Home Assistant Docker harness. Check `hacs.json`
+for the supported minimum. Use `scripts/test --prepare` locally or
+`scripts/cloud-environment start` in managed sessions. Reuse the worktree's
+container. Reserve ha-runtime for manual UI checks. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for setup, dependency ownership, warning policy and optional codec checks.
 
-## Security & Configuration Tips
-- Do not commit API keys or real endpoints beyond defaults.
-- Network calls must be async and resilient; never block the event loop.
+Run focused tests during development. Before every push, run the full local
+validation sequence in [Local validation](CONTRIBUTING.md#local-validation).
+Fix failures and verify the final changes. Require 100% coverage overall
+and for every changed integration module using the same coverage data.
+
+## Home Assistant patterns and tests
+
+- Use four spaces, snake_case, explicit types and uppercase constants in `const.py`.
+  Use async Home Assistant APIs, shared HTTP sessions and executor jobs for blocking I/O.
+- Keep exception handling narrow. During setup use `ConfigEntryNotReady` for
+  transient failures and `ConfigEntryAuthFailed` for invalid credentials.
+- Use lazy logging. Keep API keys, prompts, transcripts, media and private tool
+  data out of logs and PR evidence. Test redaction when diagnostics change.
+- Pair changes with tests in `tests/components/groq/`. Exercise real Home Assistant
+  entries, flows, registries, ChatLog and actions. Mock provider, camera and
+  subprocess boundaries. Cover retries, cancellation, error paths and cleanup.
+- Test changes to maintenance scripts and GitHub workflows in `tests/scripts/`.
+  Use fixtures for issue labelling, release packaging and coverage reporting.
+  Keep action references pinned to commit SHAs.
+
+## Translations and documentation
+
+Keep strings.json, English and full translations aligned. Use native phrasing
+and preserve the speech-only exceptions documented in CONTRIBUTING.md.
+Test affected repairs, services and selectors. Update README.md for behaviour,
+model, option or usage changes, services.yaml for action changes and quality
+scale evidence when affected. Update CHANGELOG.md only with a manifest version bump.
+
+## Pull requests
+
+Fetch origin, inspect status and divergence from main, and preserve unrelated work.
+Use a focused branch, inspect staged paths and commit with an imperative summary.
+Check for an open PR on the branch before creating one. Use the repository template
+and a body file. Include exact commands, results, coverage and limitations.
+Attach screenshots for UI flow changes. Reference issues until verified release.
+Verify the PR base, head, checks and review feedback after publishing.
