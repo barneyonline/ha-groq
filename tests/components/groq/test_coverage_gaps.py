@@ -393,6 +393,14 @@ def test_services_yaml_guides_action_inputs():
     services = yaml.safe_load((component_path / "services.yaml").read_text())
     translations = json.loads((component_path / "strings.json").read_text())
 
+    for option in ("schema_name", "strict"):
+        assert services["analyze_image"]["fields"][option]["visible"] == {
+            "field": "schema",
+            "operator": "exists",
+        }
+        # Text generation can inherit its schema from the selected service.
+        assert "visible" not in services["generate_text"]["fields"][option]
+
     for service_id, service in services.items():
         service_translation = translations["services"][service_id]
         assert service_translation["name"] and "_" not in service_translation["name"]

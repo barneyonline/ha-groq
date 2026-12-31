@@ -2063,6 +2063,8 @@ async def test_conversation_entity_streams_assist_response(hass):
     )
     prompt = "Turn on the kitchen lights"
     chat_log.async_add_user_content(conversation.UserContent(content=prompt))
+    # Core 2027.1 also emits a delta for the user message during setup.
+    deltas.clear()
 
     result = await entity._async_handle_message(
         conversation.ConversationInput(

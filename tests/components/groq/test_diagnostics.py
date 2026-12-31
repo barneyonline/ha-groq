@@ -4,15 +4,46 @@ import asyncio
 from types import SimpleNamespace
 from typing import ClassVar
 
+from homeassistant.components.diagnostics import async_redact_data
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.groq.diagnostics import (
+    ISSUE_KEYS_TO_REDACT,
     async_get_config_entry_diagnostics,
     async_get_device_diagnostics,
 )
 from custom_components.groq.runtime import build_runtime
 from custom_components.groq.usage import GroqUsage
+
+
+def test_repair_diagnostics_redaction() -> None:
+    """Keep troubleshooting context while masking issue ownership and user values."""
+    issue = {
+        "translation_placeholders": {"service_name": "Office", "model": "private"},
+        "data": {
+            "entry_id": "account",
+            "service_id": "alias",
+            "subentry_id": "owner",
+            "model": "private",
+            "feature": "vision",
+            "reason": "catalogue",
+        },
+    }
+    assert async_redact_data(issue, ISSUE_KEYS_TO_REDACT) == {
+        "translation_placeholders": {
+            "service_name": "**REDACTED**",
+            "model": "**REDACTED**",
+        },
+        "data": {
+            "entry_id": "**REDACTED**",
+            "service_id": "**REDACTED**",
+            "subentry_id": "**REDACTED**",
+            "model": "**REDACTED**",
+            "feature": "vision",
+            "reason": "catalogue",
+        },
+    }
 
 
 class DummyEntry:
