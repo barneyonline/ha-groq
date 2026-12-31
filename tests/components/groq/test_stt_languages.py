@@ -111,6 +111,10 @@ async def test_transcription_action_languages(
 
     descriptions = await async_get_all_descriptions(hass)
     fields = descriptions["groq"]["transcribe_audio"]["fields"]
+    assert fields["timestamp_granularities"]["visible"] == {
+        "field": "response_format",
+        "value": "verbose_json",
+    }
     selector = fields["language"]["selector"]["select"]
     assert selector == {"custom_value": True, "options": STT_LANGUAGE_OPTIONS}
 

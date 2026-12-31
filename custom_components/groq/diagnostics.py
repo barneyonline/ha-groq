@@ -61,6 +61,15 @@ TO_REDACT = {
     CONF_URL,
 }
 
+# Core 2027.1+ applies these separately to persistent issue data and placeholders.
+ISSUE_KEYS_TO_REDACT = TO_REDACT | {
+    "entry_id",
+    "service_id",
+    "service_name",
+    CONF_SUBENTRY_ID,
+    CONF_MODEL,
+}
+
 SERVICE_SUMMARY_KEYS = (
     CONF_NAME,
     CONF_MODEL,

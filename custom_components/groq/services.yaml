@@ -359,12 +359,18 @@ analyze_image:
       selector:
         object:
     schema_name:
+      visible:
+        field: schema
+        operator: exists
       required: false
       advanced: true
       example: response
       selector:
         text:
     strict:
+      visible:
+        field: schema
+        operator: exists
       required: false
       advanced: true
       selector:
@@ -487,6 +493,9 @@ transcribe_audio:
             - json
             - verbose_json
     timestamp_granularities:
+      visible:
+        field: response_format
+        value: verbose_json
       required: false
       selector:
         select:

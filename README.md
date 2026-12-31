@@ -29,6 +29,8 @@
 - **Image recognition:** Analyze camera and media images, extract text or return [structured camera results](docs/user-guide.md#structured-camera-analysis) for automations.
 - **Usage and diagnostics:** Optional token and provider response-time sensors, [local operation timings](docs/user-guide.md#usage-sensors), local caching and per-service rate-limit protection. Matching text and vision cache misses can share an in-flight request. Large cache operations wait for executor capacity.
 
+On Home Assistant 2027.1 and later, the action editor shows schema name and strict mode for image analysis once you supply a schema, and timestamp options for transcription when you select verbose JSON. Core also masks service names, model names and ownership IDs in repair data and translation placeholders in diagnostics. Issue IDs remain visible. On 2026.12, all fields remain visible and Core omits this extra redaction. Review diagnostics before sharing.
+
 ## At a glance
 
 Configure an Assist agent and a voice for your announcements.
