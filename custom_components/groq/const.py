@@ -7,6 +7,9 @@ from typing import Any
 
 DOMAIN = "groq"
 MAX_AUDIO_UPLOAD_BYTES = 25_000_000
+RESPONSE_CHUNKS_PER_YIELD = 256
+# Offload TTS preparation once the input spans a full scan block.
+TTS_SCAN_BLOCK_CHARS = 64 * 1024
 MAX_CONCURRENT_TOOL_CALLS = 8
 NESTED_TOOL_SLOT_TIMEOUT = 5
 MAX_TOOL_CALLS_PER_ROUND = 64

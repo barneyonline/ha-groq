@@ -12,6 +12,7 @@ import struct
 import time
 from asyncio import CancelledError
 from collections.abc import Iterator
+from functools import partial
 from typing import Any
 
 from homeassistant.components.tts import TextToSpeechEntity
@@ -48,6 +49,7 @@ from .const import (
     DEFAULT_TTS_SPEED,
     FEATURE_TEXT_TO_SPEECH,
     ORPHEUS_ARABIC_MODEL,
+    TTS_SCAN_BLOCK_CHARS,
     TTS_VOICES_BY_MODEL,
     UNIQUE_ID,
     tts_sample_rates,
@@ -190,6 +192,25 @@ def _split_tts_text(text: str, max_chars: int) -> Iterator[str]:
     yield current
 
 
+def _compact_tts_input(
+    text: str, capacity: int, enable_long_tts: bool, max_chars: int
+) -> str:
+    """Bound regex scans in the worker so a single search cannot hold the GIL."""
+    parts: list[str] = []
+    previous_end = 0
+    for start in range(0, len(text), TTS_SCAN_BLOCK_CHARS):
+        for word in _WORD.finditer(text, start, start + TTS_SCAN_BLOCK_CHARS):
+            capacity -= word.end() - word.start()
+            if capacity < 0:
+                raise _tts_length_error(enable_long_tts, max_chars)
+            # Preserve spacing in short sentences. Longer gaps already force
+            # word splitting, so keeping one character over the limit suffices.
+            left = max(previous_end, word.start() - max_chars - 1)
+            parts.append(text[left : word.end()])
+            previous_end = word.end()
+    return "".join(parts)
+
+
 def _tts_input_chunks(
     text: str,
     vocal_directions: str,
@@ -213,8 +234,12 @@ def _tts_input_chunks(
         prefix_text = _WHITESPACE.sub(" ", text[: 2 * capacity].strip())
         if len(prefix_text) > capacity + limit - 1:
             raise _tts_length_error(enable_long_tts, max_chars)
+    if len(text) >= TTS_SCAN_BLOCK_CHARS:
+        text = _compact_tts_input(text, capacity, enable_long_tts, max_chars)
     chunks: list[str] = []
     for chunk in _split_tts_text(text, available_chars):
+        if not chunk:
+            raise ValueError("TTS input cannot be empty")
         if len(chunks) == limit:
             raise _tts_length_error(enable_long_tts, max_chars)
         chunks.append(f"{prefix} {chunk}" if prefix else chunk)
@@ -700,8 +725,6 @@ class GroqTTSEntity(TextToSpeechEntity):
 
         try:
             effective_input = str(options.get(CONF_INPUT, message))
-            if not effective_input.strip():
-                raise ValueError("TTS input cannot be empty")
             effective_model = options.get(CONF_MODEL, self._model)
             effective_voice = options.get(
                 CONF_VOICE,
@@ -781,9 +804,18 @@ class GroqTTSEntity(TextToSpeechEntity):
                 CONF_ENABLE_LONG_TTS,
             )
             _LOGGER.debug("Normalization option: %s", normalize_audio)
-            input_chunks = _tts_input_chunks(
-                effective_input, direction_text, enable_long_tts=enable_long_tts
-            )
+            # Even a single valid chunk can contain a large run of collapsible
+            # whitespace in the original input. Keep all scans off the loop.
+            if len(effective_input) >= TTS_SCAN_BLOCK_CHARS:
+                input_chunks = await self.hass.async_add_executor_job(
+                    partial(_tts_input_chunks, enable_long_tts=enable_long_tts),
+                    effective_input,
+                    direction_text,
+                )
+            else:
+                input_chunks = _tts_input_chunks(
+                    effective_input, direction_text, enable_long_tts=enable_long_tts
+                )
             try:
                 protect_free_tier = _normalize_bool_option(
                     _entry_value(

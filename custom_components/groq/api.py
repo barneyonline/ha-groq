@@ -38,6 +38,7 @@ from .const import (
     GROQ_FREE_TIER_LIMITS,
     MAX_TOOL_ARGUMENT_CHARS,
     MAX_TOOL_CALLS_PER_ROUND,
+    RESPONSE_CHUNKS_PER_YIELD,
     stt_language_hint,
 )
 from .errors import (
@@ -86,7 +87,6 @@ MAX_JSON_RESPONSE_BYTES = 10 * 1024 * 1024
 MAX_STREAM_RESPONSE_BYTES = 10 * 1024 * 1024
 MAX_AUDIO_RESPONSE_BYTES = 25 * 1024 * 1024
 RESPONSE_READ_CHUNK_BYTES = 64 * 1024
-STREAM_CHUNKS_PER_YIELD = 256
 STREAM_LINES_PER_YIELD = 256
 GROQ_MODEL_VERSION_HEADER = "Groq-Model-Version"
 GROQ_LATEST_MODEL_VERSION = "latest"
@@ -266,12 +266,18 @@ async def _read_limited_response(
     """Read a provider response without buffering more than the byte ceiling."""
     _ensure_response_content_length(response, limit, response_type)
     with io.BytesIO() as buffer:
+        chunks_since_yield = 0
         async for chunk in response.content.iter_chunked(RESPONSE_READ_CHUNK_BYTES):
             if buffer.tell() + len(chunk) > limit:
                 raise GroqResponseError(
                     f"Groq {response_type} response exceeded the {limit} byte limit"
                 )
             buffer.write(chunk)
+            # Buffered reads can complete without suspending the caller.
+            chunks_since_yield += 1
+            if chunks_since_yield >= RESPONSE_CHUNKS_PER_YIELD:
+                await asyncio.sleep(0)
+                chunks_since_yield = 0
         return buffer.getvalue()
 
 
@@ -330,7 +336,10 @@ async def _iter_limited_response_lines(
             checkpoint_bytes = RESPONSE_READ_CHUNK_BYTES
         # Tiny ready fragments can span many short lines without reaching the
         # consumer's byte or line checkpoints. Count them across line boundaries.
-        if scanned >= checkpoint_bytes or chunks_since_yield >= STREAM_CHUNKS_PER_YIELD:
+        if (
+            scanned >= checkpoint_bytes
+            or chunks_since_yield >= RESPONSE_CHUNKS_PER_YIELD
+        ):
             await asyncio.sleep(0)
             checkpoint_bytes = scanned + RESPONSE_READ_CHUNK_BYTES
             chunks_since_yield = 0
