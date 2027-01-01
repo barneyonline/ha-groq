@@ -2,10 +2,12 @@ import asyncio
 import logging
 import struct
 from collections import OrderedDict
+from threading import Event, get_ident
 from types import SimpleNamespace
 
 import aiohttp
 import pytest
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
 from custom_components.groq import api, config_flow, tts
@@ -1086,7 +1088,79 @@ async def test_tts_unknown_client_error_returns_none():
 
 
 @pytest.mark.asyncio
-async def test_tts_rejects_whitespace_only_input_before_api():
+@pytest.mark.parametrize(
+    ("spaces", "cancel"),
+    [(500, False), (tts.TTS_SCAN_BLOCK_CHARS, False), (tts.TTS_SCAN_BLOCK_CHARS, True)],
+)
+async def test_tts_only_offloads_large_input(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, spaces: int, cancel: bool
+) -> None:
+    data = {
+        "model": ORPHEUS_ENGLISH_MODEL,
+        "voice": ORPHEUS_ENGLISH_VOICE,
+        "unique_id": "uid",
+    }
+    client = DummyClient()
+    entity = GroqTTSEntity(hass, DummyConfigEntry(data, {}), client)
+    loop = asyncio.get_running_loop()
+    loop_thread = get_ident()
+    started = asyncio.Event()
+    release = Event()
+
+    class Message(str):
+        def __str__(self) -> str:
+            return self
+
+        def strip(self, chars: str | None = None) -> str:
+            # A full scan before executor submission would block the loop.
+            assert spaces < tts.TTS_SCAN_BLOCK_CHARS or get_ident() != loop_thread
+            return super().strip(chars)
+
+    def prepare(text: str, directions: str, *, enable_long_tts: bool) -> list[str]:
+        if spaces >= tts.TTS_SCAN_BLOCK_CHARS:
+            assert get_ident() != loop_thread
+            loop.call_soon_threadsafe(started.set)
+            assert release.wait(5)
+        else:
+            assert get_ident() == loop_thread
+        return _tts_input_chunks(text, directions, enable_long_tts=enable_long_tts)
+
+    monkeypatch.setattr(tts, "_tts_input_chunks", prepare)
+    message = Message("a" + " " * spaces + "b")
+    task = asyncio.create_task(entity.async_get_tts_audio(message, "en"))
+    try:
+        if spaces >= tts.TTS_SCAN_BLOCK_CHARS:
+            await asyncio.wait_for(started.wait(), 5)
+            assert not task.done()
+        if cancel:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert not client.calls
+        else:
+            release.set()
+            assert await task == ("wav", PCM_WAV_BYTES)
+            assert [call["text"] for call in client.calls] == ["a b"]
+    finally:
+        release.set()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+def test_large_tts_preserves_sentence_spacing_and_words_across_blocks() -> None:
+    prefix = " " * (tts.TTS_SCAN_BLOCK_CHARS - 2)
+    text = "Hello  world.\tExample" + " " * 500 + "text"
+    assert _tts_input_chunks(prefix + text, "") == ["Hello  world. Example text"]
+    with pytest.raises(ValueError, match="maximum length"):
+        _tts_input_chunks(prefix + "x" * 201, "", enable_long_tts=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("size", [201, tts.TTS_SCAN_BLOCK_CHARS])
+async def test_tts_rejects_whitespace_only_input_before_api(
+    hass: HomeAssistant, size: int
+) -> None:
     data = {
         "url": "http://example.com",
         "model": ORPHEUS_ENGLISH_MODEL,
@@ -1094,9 +1168,9 @@ async def test_tts_rejects_whitespace_only_input_before_api():
         "unique_id": "uid",
     }
     client = DummyClient()
-    entity = GroqTTSEntity(DummyHass(), DummyConfigEntry(data, {}), client)
+    entity = GroqTTSEntity(hass, DummyConfigEntry(data, {}), client)
 
-    ext, payload = await entity.async_get_tts_audio(" " * 201, "en", options=None)
+    ext, payload = await entity.async_get_tts_audio(" " * size, "en", options=None)
 
     assert ext is None
     assert payload is None

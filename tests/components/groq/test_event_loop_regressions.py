@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from contextlib import aclosing
 from threading import Event
 from types import SimpleNamespace
@@ -34,6 +35,40 @@ class BufferedResponse(Response):
             size = min(size, self.max_fragment_size)
         for start in range(0, len(self.body), size):
             yield self.body[start : start + size]
+
+
+@pytest.mark.asyncio
+async def test_fragmented_body_yields_before_draining() -> None:
+    body = bytes(range(256)) * 4
+    received = 0
+    observed: list[int] = []
+    loop = asyncio.get_running_loop()
+
+    class FragmentedBody(Response):
+        async def iter_chunked(self, _size: int) -> AsyncIterator[bytes]:
+            nonlocal received
+            for byte in body:
+                if received in (0, len(body) // 2):
+                    loop.call_soon(lambda: observed.append(received))
+                received += 1
+                yield bytes([byte])
+
+    response = FragmentedBody()
+    assert await api._read_limited_response(response, len(body), "audio") == body
+    assert 0 < observed[0] <= len(body) // 2 < observed[1] < len(body)
+
+
+@pytest.mark.asyncio
+async def test_body_cancellation_closes_response(hass: HomeAssistant) -> None:
+    response = BufferedResponse(body=b"x" * 1024)
+    response.max_fragment_size = 1
+    client = api.GroqApiClient(hass, api_key="fake", session=Session(response))
+    task = asyncio.create_task(client._request_json("GET", "/models"))
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert response.closed
 
 
 @pytest.mark.asyncio
